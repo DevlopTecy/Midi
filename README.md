@@ -1,33 +1,28 @@
-# Where Winds Meet — Debra MIDI Player (full songs catalogue)
+# Debra MIDI Studio
 
-**Debra MIDI Player** is a portable Windows app for **Where Winds Meet**. Play `.mid` / `.midi` files in-game via keyboard input, browse a **live Discord song catalogue**, and manage your own library, playlists, and favorites.
+A clean, portable Windows MIDI player for **Where Winds Meet** and **Final Fantasy XIV**. Play `.mid` / `.midi` files directly in-game, browse the Discord and Community catalogues, and organize your own playlists and queue.
 
-**Version 1.0** · `DebraMidiPlayer.exe` · no .NET install required for the portable build
+![Debra MIDI Studio](assets/preview.jpg)
 
----
-<img width="520" height="348" alt="image" src="https://github.com/user-attachments/assets/60829a48-54e5-487a-94b2-6188835eb328" />
+## Features
 
-## Highlights
+- **Catalogue & Community:** Browse synced Discord MIDI tracks and community songs with filters, search, and custom cover art.
+- **Queue & Playlists:** Build playlists, add tracks to the queue, reorder (`▲` / `▼`), or remove tracks on the fly.
+- **In-Game Playback Controls:** Smart Transpose, octave shift, playback speed, QWERTY / QWERTZ / AZERTY presets, and a visual key-layout editor.
+- **Customization & Profile:** Switch themes, customize your local profile avatar/name, and enjoy smooth UI transitions.
+- **Portable App:** Runs from a single folder with no separate .NET install required.
 
-| Feature | Description |
-|--------|-------------|
-| **Discord catalogue** | Songs organized by style in your server — refresh live, cache locally |
-| **Portable player** | Single-folder install: exe + `Assets` + config |
-| **10 languages** | EN, FR, ES, PT, DE, IT, JA, ZH, AR, VI — tour & help included |
-| **Sakura & Wuxia themes** | Light pink or dark gold UI |
-| **Key layout editor** | Visual grid matching the in-game 36-key instrument |
-| **Smart transpose** | Maps MIDI into playable range C3–B5 |
-| **In-app updates** | Notified when a newer build is published (Discord manifest) |
+## Quick Start
 
----
+1. Download **`Debramidi_.zip`** from [Release 0.1](https://github.com/DevlopTecy/Midi/releases/tag/v0.1).
+2. Extract the entire `Debramidi_` folder.
+3. Open your game and enter instrument / performance mode.
+4. Run `Debramidi_.exe` (keep `Assets` and `discord-catalogue.json` in the same folder).
 
+## Build from Source
 
-## License
+Requires **Windows** and the **.NET 8 SDK**:
 
-See [LICENSE](LICENSE). Use at your own risk; respect the game’s terms of service.
-
----
-
-## Tags (for discoverability)
-
-`where-winds-meet` `wwm` `midi-player` `debra` `discord-catalogue` `portable` `wpf` `net8` `game-music` `燕云十六声`
+```powershell
+dotnet publish src/WhereWindsMeetMidiPlayer/WhereWindsMeetMidiPlayer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o Debramidi_
+```
