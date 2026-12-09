@@ -1,0 +1,43 @@
+<UserControl x:Class="WhereWindsMeetMidiPlayer.Controls.DebraNowPlayingArt"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Name="Root"
+             HorizontalAlignment="Stretch"
+             VerticalAlignment="Bottom"
+             MinWidth="200">
+
+    <!-- Sleek Bottom Game & MIDI Telemetry Strip in the Right Panel -->
+    <Border CornerRadius="10"
+            Background="{DynamicResource Brush.BgElevated}"
+            Padding="12,8">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Width="26" Height="26" CornerRadius="6"
+                    ClipToBounds="True" VerticalAlignment="Center" Margin="0,0,8,0">
+                <Ellipse x:Name="HeroPortrait" Width="26" Height="26"/>
+            </Border>
+
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock Text="{Binding DataContext.SelectedGameDisplayName, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}"
+                           FontSize="11" FontWeight="SemiBold"
+                           Foreground="{DynamicResource Brush.TextPrimary}"
+                           TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding DataContext.GameConnectionStatus, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}"
+                           FontSize="10" Foreground="{DynamicResource Brush.TextMuted}"
+                           TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,0,0">
+                <TextBlock Text="{Binding NowPlayingNotesDisplay, ElementName=Root}"
+                           FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,6,0"/>
+                <TextBlock Text="{Binding NowPlayingRange, ElementName=Root}"
+                           FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Gold}"/>
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

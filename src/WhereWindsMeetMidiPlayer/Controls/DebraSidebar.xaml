@@ -1,0 +1,201 @@
+<UserControl x:Class="WhereWindsMeetMidiPlayer.Controls.DebraSidebar"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:WhereWindsMeetMidiPlayer.ViewModels"
+             xmlns:models="clr-namespace:WhereWindsMeetMidiPlayer.Models"
+             xmlns:asset="clr-namespace:WhereWindsMeetMidiPlayer.Helpers"
+             Width="216"
+             HorizontalAlignment="Left"
+             VerticalAlignment="Stretch"
+             ClipToBounds="True">
+
+    <UserControl.Resources>
+        <DataTemplate x:Key="NavItemTemplate" DataType="{x:Type vm:NavItemViewModel}">
+            <Button Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                    CommandParameter="{Binding Section}"
+                    Cursor="Hand" Padding="0" BorderThickness="0"
+                    Background="Transparent" Margin="0,2"
+                    HorizontalAlignment="Stretch">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="9"
+                                Padding="12,9" SnapsToDevicePixels="True">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path x:Name="IconPath" Width="17" Height="17" Stretch="Uniform"
+                                      Fill="Transparent" Stroke="{DynamicResource Brush.NavIcon}"
+                                      StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                                <TextBlock x:Name="LabelText" Text="{Binding Label}"
+                                           FontSize="13" FontWeight="Medium"
+                                           Foreground="{DynamicResource Brush.NavText}"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.BgHover}"/>
+                                <Setter TargetName="LabelText" Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
+                                <Setter TargetName="IconPath" Property="Stroke" Value="{DynamicResource Brush.TextPrimary}"/>
+                            </Trigger>
+                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.NavHighlightFill}"/>
+                                <Setter TargetName="LabelText" Property="Foreground" Value="{DynamicResource Brush.TextPrimary}"/>
+                                <Setter TargetName="LabelText" Property="FontWeight" Value="SemiBold"/>
+                                <Setter TargetName="IconPath" Property="Stroke" Value="{DynamicResource Brush.TextPrimary}"/>
+                                <Setter TargetName="IconPath" Property="StrokeThickness" Value="2"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Section}" Value="{x:Static vm:NavigationSection.Library}">
+                                <Setter TargetName="IconPath" Property="Data" Value="{StaticResource Icon.Library}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Section}" Value="{x:Static vm:NavigationSection.Catalogue}">
+                                <Setter TargetName="IconPath" Property="Data" Value="{StaticResource Icon.Catalogue}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Section}" Value="{x:Static vm:NavigationSection.Community}">
+                                <Setter TargetName="IconPath" Property="Data" Value="{StaticResource Icon.Community}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Section}" Value="{x:Static vm:NavigationSection.Practice}">
+                                <Setter TargetName="IconPath" Property="Data" Value="{StaticResource Icon.Practice}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Section}" Value="{x:Static vm:NavigationSection.Favorites}">
+                                <Setter TargetName="IconPath" Property="Data" Value="{StaticResource Icon.Favorite}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Section}" Value="{x:Static vm:NavigationSection.History}">
+                                <Setter TargetName="IconPath" Property="Data" Value="{StaticResource Icon.History}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Section}" Value="{x:Static vm:NavigationSection.Settings}">
+                                <Setter TargetName="IconPath" Property="Data" Value="{StaticResource Icon.Settings}"/>
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Border Background="{DynamicResource Brush.Sidebar}">
+        <DockPanel LastChildFill="True" Margin="16,18,16,16">
+            <!-- Top Brand: User Custom Transparent DEBRA Wordmark Logo -->
+            <Border DockPanel.Dock="Top" Margin="0,0,0,14" HorizontalAlignment="Center" Background="Transparent">
+                <Image Source="{asset:LocalAsset Toya/debra-wordmark-logo.png}"
+                       Height="46" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       RenderOptions.BitmapScalingMode="HighQuality"/>
+            </Border>
+
+            <!-- Primary Navigation Stack -->
+            <ItemsControl DockPanel.Dock="Top"
+                          ItemsSource="{Binding NavItems, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          ItemTemplate="{StaticResource NavItemTemplate}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <StackPanel/>
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+
+            <!-- Divider + My Playlists Header -->
+            <Border DockPanel.Dock="Top" Height="1" Background="{DynamicResource Brush.NavDivider}" Margin="4,16,4,14"/>
+
+            <DockPanel DockPanel.Dock="Top" Margin="6,0,2,10">
+                <Button DockPanel.Dock="Right" Content="+" Style="{StaticResource Button.Icon.Small}"
+                        FontSize="15" Foreground="{DynamicResource Brush.TextMuted}"
+                        Command="{Binding DataContext.NewPlaylistCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                        ToolTip="{Binding DataContext.Ui.PlaylistNew, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}"/>
+                <TextBlock Text="{Binding DataContext.Ui.SectionPlaylist, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}"
+                           FontSize="12" FontWeight="SemiBold"
+                           Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center"/>
+            </DockPanel>
+
+            <!-- Bottom Player Profile Card (opens Discord-style Edit Profile modal) -->
+            <Button DockPanel.Dock="Bottom" Margin="0,10,0,0"
+                    Command="{Binding DataContext.OpenProfileModalCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                    Cursor="Hand" HorizontalContentAlignment="Stretch"
+                    ToolTip="Edit your Debra profile">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{DynamicResource Brush.BgElevated}"
+                                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                                CornerRadius="10" Padding="10,8">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.Column="0" Width="34" Height="34" CornerRadius="17"
+                                        Background="Transparent" BorderThickness="0"
+                                        Margin="0,0,10,0" ClipToBounds="True">
+                                    <Border.Clip>
+                                        <EllipseGeometry Center="17,17" RadiusX="17" RadiusY="17"/>
+                                    </Border.Clip>
+                                    <Image Source="{Binding DataContext.ProfileAvatarSource, RelativeSource={RelativeSource AncestorType=Window}}"
+                                           Stretch="UniformToFill"
+                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                </Border>
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding DataContext.ProfileNickname, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}"
+                                           FontSize="13" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.TextPrimary}"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Grid.Column="2" Text="›" FontSize="14"
+                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                           VerticalAlignment="Center" Margin="4,0,0,0"/>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.BgHover}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+
+            <!-- Saved Playlists List in Sidebar -->
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding DataContext.SavedPlaylists, RelativeSource={RelativeSource AncestorType=Window}}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type models:SavedPlaylistEntry}">
+                            <Button Command="{Binding DataContext.OpenSavedPlaylistCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    CommandParameter="{Binding}"
+                                    Cursor="Hand" Padding="0" BorderThickness="0" Background="Transparent"
+                                    HorizontalContentAlignment="Stretch" Margin="0,2">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Padding="6,5">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" Width="34" Height="34" CornerRadius="7"
+                                                        ClipToBounds="True" Margin="0,0,10,0"
+                                                        Background="{DynamicResource Brush.BgElevated}">
+                                                    <Image Source="{Binding Converter={StaticResource TrackCoverConverter}}"
+                                                           Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                </Border>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="Medium"
+                                                               Foreground="{DynamicResource Brush.TextPrimary}"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="MIDI Playlist" FontSize="10.5"
+                                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.BgElevated}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</UserControl>

@@ -1,0 +1,68 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+
+
+  <PropertyGroup>
+
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Debramidi_</AssemblyName>
+    <Version>1.3.3</Version>
+    <AssemblyVersion>1.3.3.0</AssemblyVersion>
+    <FileVersion>1.3.3.0</FileVersion>
+
+    <TargetFramework>net8.0-windows</TargetFramework>
+
+    <Nullable>enable</Nullable>
+
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <UseWPF>true</UseWPF>
+
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>toya-app-icon.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+
+  </PropertyGroup>
+
+
+
+  <ItemGroup>
+
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+
+    <PackageReference Include="H.Formatters.Newtonsoft.Json" Version="15.0.0" />
+
+    <PackageReference Include="H.Pipes" Version="15.0.0" />
+
+    <PackageReference Include="H.Pipes.AccessControl" Version="15.0.0" />
+
+    <PackageReference Include="Melanchall.DryWetMidi" Version="8.0.3" />
+
+    <PackageReference Include="MeltySynth" Version="2.4.1" />
+
+    <PackageReference Include="NAudio" Version="2.2.1" />
+
+  </ItemGroup>
+
+
+
+  <ItemGroup>
+
+    <Resource Include="toya-app-icon.ico" />
+
+    <Content Include="Assets\**\*" CopyToOutputDirectory="PreserveNewest">
+      <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+    </Content>
+
+    <!-- Last-resort localization fallback baked into the exe: players who update only the
+         exe (stale Assets folder) get English instead of raw resource keys. -->
+    <EmbeddedResource Include="Assets\Localization\en.json" LogicalName="embedded-en.json" />
+
+  </ItemGroup>
+
+
+
+
+</Project>
+
+

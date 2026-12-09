@@ -1,0 +1,31 @@
+<UserControl x:Class="WhereWindsMeetMidiPlayer.Controls.SongTrashBin"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Width="30" Height="30">
+    <Border x:Name="DropBorder" CornerRadius="8" BorderThickness="1"
+            BorderBrush="{DynamicResource Brush.Border}"
+            Background="{DynamicResource Brush.BgElevated}" Cursor="Hand"
+            AllowDrop="True"
+            ToolTip="{Binding DataContext.Ui.TrashTooltip, RelativeSource={RelativeSource AncestorType=Window}}"
+            PreviewMouseLeftButtonDown="DropBorder_OnPreviewMouseLeftButtonDown"
+            DragEnter="DropBorder_OnDragEnter"
+            DragOver="DropBorder_OnDragOver"
+            DragLeave="DropBorder_OnDragLeave"
+            Drop="DropBorder_OnDrop">
+        <Border.Style>
+            <Style TargetType="Border">
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="#24E05565"/>
+                        <Setter Property="BorderBrush" Value="#70E05565"/>
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+        </Border.Style>
+        <Path x:Name="TrashIcon" Width="14" Height="14" Stretch="Uniform"
+              Fill="Transparent" Stroke="{DynamicResource Brush.TextMuted}"
+              StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+              HorizontalAlignment="Center" VerticalAlignment="Center"
+              Data="{StaticResource Icon.Trash}"/>
+    </Border>
+</UserControl>
