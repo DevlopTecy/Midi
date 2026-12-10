@@ -7,6 +7,7 @@ public sealed partial class LocalizedUi : ObservableObject
     public string NavLibrary => L.T(UiText.NavLibrary);
     public string NavCatalogue => L.T(UiText.NavCatalogue);
     public string NavPractice => L.T(UiText.NavPractice);
+    public string NavMidiEditor => L.T(UiText.NavMidiEditor);
     public string NavAcademy => L.T(UiText.NavAcademy);
     public string NavFavorites => L.T(UiText.NavFavorites);
     public string NavHistory => L.T(UiText.NavHistory);

@@ -6,6 +6,7 @@ public enum NavigationSection
     Catalogue,
     Community,
     Practice,
+    MidiEditor,
     Favorites,
     History,
     Settings

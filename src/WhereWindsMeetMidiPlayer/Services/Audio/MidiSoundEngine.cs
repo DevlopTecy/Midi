@@ -12,13 +12,13 @@ public sealed class MidiSoundEngine : ISampleProvider, IDisposable
 {
     private const int SampleRate = 44100;
     private const int MelodicChannel = 0;
-    private const float SoundFontHeadroom = 0.58f;
+    private const float SoundFontHeadroom = 1.45f;
 
     private readonly object _gate = new();
     private readonly Synthesizer? _synth;
     private readonly WaveOutEvent? _output;
     private readonly List<ScheduledNoteOff> _scheduledOffs = new();
-    private float _masterVolume = 0.85f;
+    private float _masterVolume = 1.0f;
     private bool _disposed;
 
     public WaveFormat WaveFormat { get; } = WaveFormat.CreateIeeeFloatWaveFormat(SampleRate, 2);
@@ -61,11 +61,80 @@ public sealed class MidiSoundEngine : ISampleProvider, IDisposable
     }
 
     public void SetMasterVolume(float volume01) =>
-        _masterVolume = Math.Clamp(volume01, 0f, 1f);
+        _masterVolume = Math.Clamp(volume01, 0f, 1.5f);
 
-    public void NoteOn(int noteNumber, int velocity, long durationMs = 0)
+    public void NoteOn(int noteNumber, int velocity, long durationMs = 0) =>
+        NoteOnChannel(MelodicChannel, noteNumber, velocity, durationMs);
+
+    public void NoteOff(int noteNumber) =>
+        NoteOffChannel(MelodicChannel, noteNumber);
+
+    public void SetChannelProgram(int channel, int program)
     {
-        if (!IsAvailable || _synth is null || noteNumber is < 0 or > 127)
+        if (!IsAvailable || _synth is null || channel is < 0 or > 15)
+            return;
+
+        lock (_gate)
+        {
+            _synth.ProcessMidiMessage(channel, 0xC0, Math.Clamp(program, 0, 127), 0);
+        }
+    }
+
+    public void SetChannelVolume(int channel, int volume0To127)
+    {
+        if (!IsAvailable || _synth is null || channel is < 0 or > 15)
+            return;
+
+        lock (_gate)
+        {
+            _synth.ProcessMidiMessage(channel, 0xB0, 7, Math.Clamp(volume0To127, 0, 127));
+        }
+    }
+
+    public void SetChannelReverb(int channel, int reverb0To127)
+    {
+        if (!IsAvailable || _synth is null || channel is < 0 or > 15)
+            return;
+
+        lock (_gate)
+        {
+            _synth.ProcessMidiMessage(channel, 0xB0, 91, Math.Clamp(reverb0To127, 0, 127));
+        }
+    }
+
+    public void SetChannelPitchBend(int channel, int value0To16383)
+    {
+        if (!IsAvailable || _synth is null || channel is < 0 or > 15)
+            return;
+
+        var clamped = Math.Clamp(value0To16383, 0, 16383);
+        var lsb = clamped & 0x7F;
+        var msb = (clamped >> 7) & 0x7F;
+        lock (_gate)
+        {
+            _synth.ProcessMidiMessage(channel, 0xE0, lsb, msb);
+        }
+    }
+
+    public void ResetChannel0ForPractice()
+    {
+        if (!IsAvailable || _synth is null)
+            return;
+
+        lock (_gate)
+        {
+            _scheduledOffs.Clear();
+            _synth.NoteOffAll(immediate: true);
+            _synth.ProcessMidiMessage(MelodicChannel, 0xC0, 0, 0);
+            _synth.ProcessMidiMessage(MelodicChannel, 0xB0, 7, 110);
+            _synth.ProcessMidiMessage(MelodicChannel, 0xB0, 91, 20);
+            _synth.ProcessMidiMessage(MelodicChannel, 0xE0, 0, 64);
+        }
+    }
+
+    public void NoteOnChannel(int channel, int noteNumber, int velocity, long durationMs = 0)
+    {
+        if (!IsAvailable || _synth is null || channel is < 0 or > 15 || noteNumber is < 0 or > 127)
             return;
 
         velocity = Math.Clamp(velocity, 1, 127);
@@ -75,21 +144,21 @@ public sealed class MidiSoundEngine : ISampleProvider, IDisposable
 
         lock (_gate)
         {
-            _synth.NoteOn(MelodicChannel, noteNumber, velocity);
+            _synth.NoteOn(channel, noteNumber, velocity);
             if (releaseAt > 0)
-                _scheduledOffs.Add(new ScheduledNoteOff(noteNumber, releaseAt));
+                _scheduledOffs.Add(new ScheduledNoteOff(channel, noteNumber, releaseAt));
         }
     }
 
-    public void NoteOff(int noteNumber)
+    public void NoteOffChannel(int channel, int noteNumber)
     {
-        if (!IsAvailable || _synth is null || noteNumber is < 0 or > 127)
+        if (!IsAvailable || _synth is null || channel is < 0 or > 15 || noteNumber is < 0 or > 127)
             return;
 
         lock (_gate)
         {
-            _synth.NoteOff(MelodicChannel, noteNumber);
-            _scheduledOffs.RemoveAll(s => s.NoteNumber == noteNumber);
+            _synth.NoteOff(channel, noteNumber);
+            _scheduledOffs.RemoveAll(s => s.Channel == channel && s.NoteNumber == noteNumber);
         }
     }
 
@@ -132,8 +201,8 @@ public sealed class MidiSoundEngine : ISampleProvider, IDisposable
                 for (var i = 0; i < blockFrames; i++)
                 {
                     var sampleIndex = offset + (written + i) * 2;
-                    buffer[sampleIndex] = left[i] * gain;
-                    buffer[sampleIndex + 1] = right[i] * gain;
+                    buffer[sampleIndex] = SoftLimitSample(left[i] * gain);
+                    buffer[sampleIndex + 1] = SoftLimitSample(right[i] * gain);
                 }
 
                 written += blockFrames;
@@ -194,7 +263,7 @@ public sealed class MidiSoundEngine : ISampleProvider, IDisposable
             if (now < _scheduledOffs[i].ReleaseAtTimestamp)
                 continue;
 
-            _synth.NoteOff(MelodicChannel, _scheduledOffs[i].NoteNumber);
+            _synth.NoteOff(_scheduledOffs[i].Channel, _scheduledOffs[i].NoteNumber);
             _scheduledOffs.RemoveAt(i);
         }
     }
@@ -217,5 +286,14 @@ public sealed class MidiSoundEngine : ISampleProvider, IDisposable
         return null;
     }
 
-    private sealed record ScheduledNoteOff(int NoteNumber, long ReleaseAtTimestamp);
+    private static float SoftLimitSample(float sample)
+    {
+        const float knee = 0.78f;
+        var abs = MathF.Abs(sample);
+        if (abs <= knee)
+            return sample;
+        return MathF.Sign(sample) * (knee + 0.20f * MathF.Tanh((abs - knee) / 0.20f));
+    }
+
+    private sealed record ScheduledNoteOff(int Channel, int NoteNumber, long ReleaseAtTimestamp);
 }
