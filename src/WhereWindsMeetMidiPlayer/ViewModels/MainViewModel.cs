@@ -23,6 +23,22 @@ using WhereWindsMeetMidiPlayer.Services.Discord;
 
 namespace WhereWindsMeetMidiPlayer.ViewModels;
 
+public sealed partial class RecommendedTrackItem : ObservableObject
+{
+    public string FullTitle { get; init; } = string.Empty;
+    public string SongName { get; init; } = string.Empty;
+    public string Artist { get; init; } = string.Empty;
+    public string StyleLabel { get; init; } = string.Empty;
+    public CatalogueTrack? CatalogueTrack { get; init; }
+    public Song? LibrarySong { get; init; }
+
+    [ObservableProperty] private bool _isActive;
+
+    public bool HasArtist => !string.IsNullOrWhiteSpace(Artist);
+    public string Title => FullTitle;
+    public string Subtitle => StyleLabel;
+}
+
 public partial class MainViewModel : ObservableObject, IDisposable
 {
     private readonly MidiParserService _midiParser = new();
@@ -44,9 +60,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly CollectionViewSource _playlistViewSource = new();
     private readonly DiscordCatalogueService _discordCatalogue = new();
     private readonly SharedCatalogueService _sharedCatalogue = new();
-    private readonly AppUpdateService _appUpdate = new();
     private readonly GlobalPlaybackHotkeyService _globalHotkey;
-    private ReleaseManifest? _pendingUpdateManifest;
     private readonly SystemVolumeService _systemVolume = new();
     private readonly SongTempoStore _songTempo = new();
     private readonly SongPlaybackCalibrationStore _songPlayback = new();
@@ -86,6 +100,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _librarySearchText = string.Empty;
     [ObservableProperty] private string _practiceLibrarySearchText = string.Empty;
     [ObservableProperty] private Song? _selectedLibrarySong;
+    [ObservableProperty] private Song? _selectedQueueSong;
     [ObservableProperty] private Song? _selectedPlaylistSong;
     [ObservableProperty] private Song? _selectedFavoriteSong;
     [ObservableProperty] private string _favoritesSearchText = string.Empty;
@@ -97,6 +112,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _nowPlayingNotesDisplay = "—";
     [ObservableProperty] private string _nowPlayingDurationDisplay = "—";
     [ObservableProperty] private string _nowPlayingSubtitle = string.Empty;
+    [ObservableProperty] private bool _hasNowPlaying;
+    [ObservableProperty] private RecommendedTrackItem? _activeRecommendation;
+    [ObservableProperty] private int _activeRecommendationIndex;
+
+    public ObservableCollection<RecommendedTrackItem> RecommendedTracks { get; } = [];
+
+    public bool ShowNowPlayingRecommendations => !HasNowPlaying && RecommendedTracks.Count > 0;
+
+    public event Action<int>? RecommendationSlideDirection;
+
+    partial void OnHasNowPlayingChanged(bool value) => OnPropertyChanged(nameof(ShowNowPlayingRecommendations));
     [ObservableProperty] private double _progress;
     [ObservableProperty] private string _currentTimeText = "0:00";
     [ObservableProperty] private string _totalTimeText = "0:00";
@@ -124,6 +150,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _playbackTempoPercent = 100;
     [ObservableProperty] private KeyLayoutOption? _selectedLayout;
     [ObservableProperty] private string _libraryStatsText = "0 songs • 0 B";
+    [ObservableProperty] private string _queueStatsText = "0 songs • 0:00";
     [ObservableProperty] private string _playlistStatsText = "0 songs • 0:00";
     [ObservableProperty] private string _libraryHeaderText = "All Songs (0)";
     [ObservableProperty] private bool _isFavorite;
@@ -207,6 +234,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public BulkObservableCollection<CatalogueTrack> CatalogueTracks { get; } = [];
     public BulkObservableCollection<string> CatalogueStyles { get; } = [];
     public BulkObservableCollection<Song> PlaylistSongs { get; } = [];
+    public ObservableCollection<Song> QueueSongs { get; } = [];
     public BulkObservableCollection<HistoryItem> HistoryItems { get; } = [];
     public ObservableCollection<KeyLayoutOption> KeyLayouts { get; } = [];
     public ObservableCollection<KeyboardLayoutPresetViewModel> KeyboardLayoutPresets { get; } = [];
@@ -222,6 +250,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<SongSortOption> PlaylistSortOptions { get; } = [];
     public ObservableCollection<CatalogueSortOption> CatalogueSortOptions { get; } = [];
     public LocalizedUi Ui { get; } = new();
+    public MidiSequencerViewModel Sequencer { get; }
 
     [ObservableProperty] private SavedPlaylistEntry? _selectedSavedPlaylist;
     [ObservableProperty] private SongSortOption? _selectedLibrarySortOption;
@@ -249,6 +278,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private string? _shuffleOrderKey;
     private Song? _lastSelectedLibrarySong;
     private Song? _lastSelectedPlaylistSong;
+    private Song? _lastSelectedQueueSong;
     private Song? _lastSelectedFavoriteSong;
     private CatalogueTrack? _lastSelectedCatalogueTrack;
     private PrimarySelectionSource _primarySelection = PrimarySelectionSource.None;
@@ -262,6 +292,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private enum PrimarySelectionSource
     {
         None,
+        Queue,
         Playlist,
         Catalogue,
         Community,
@@ -277,8 +308,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private bool _isQueuePanelOpen = true;
     [ObservableProperty] private bool _isRightQueueTab = true;
+    [ObservableProperty] private bool _isQueuePlaylistMenuOpen;
 
     public bool IsRightPlaylistTab => !IsRightQueueTab;
+    public bool IsQueueEmpty => QueueSongs.Count == 0;
+    public bool ShowSidebar => !(SelectedSection == NavigationSection.MidiEditor && Sequencer.IsExpandedFullscreen);
 
     partial void OnIsRightQueueTabChanged(bool value) => OnPropertyChanged(nameof(IsRightPlaylistTab));
 
@@ -287,6 +321,61 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private void SelectRightPlaylistTab() => IsRightQueueTab = false;
+
+    [RelayCommand]
+    private void ToggleQueuePlaylistMenu() => IsQueuePlaylistMenuOpen = !IsQueuePlaylistMenuOpen;
+
+    [RelayCommand]
+    private async Task QueueSavedPlaylistAsync(SavedPlaylistEntry? entry)
+    {
+        IsQueuePlaylistMenuOpen = false;
+        if (entry is null || string.IsNullOrWhiteSpace(entry.FilePath) || !File.Exists(entry.FilePath))
+            return;
+
+        try
+        {
+            var prepared = await Task.Run(() => PreparePlaylistLoad(entry.FilePath)).ConfigureAwait(true);
+            foreach (var song in prepared.Songs)
+                AddToQueueAt(song);
+        }
+        catch (Exception ex)
+        {
+            AppPaths.WriteDiagnosticLog("queue-saved-playlist", ex);
+        }
+    }
+
+    [RelayCommand]
+    private void QueueFavorites()
+    {
+        IsQueuePlaylistMenuOpen = false;
+        foreach (var song in FavoriteSongs.ToList())
+            AddToQueueAt(song);
+    }
+
+    [RelayCommand]
+    private void QueueLibrary()
+    {
+        IsQueuePlaylistMenuOpen = false;
+        foreach (var song in LibrarySongs.ToList())
+            AddToQueueAt(song);
+    }
+
+    [RelayCommand]
+    private void SendCurrentPlaylistToQueue()
+    {
+        foreach (var song in PlaylistSongs.ToList())
+            AddToQueueAt(song);
+        IsRightQueueTab = true;
+    }
+
+    [RelayCommand]
+    private void ClearQueueSongs()
+    {
+        IsQueuePlaylistMenuOpen = false;
+        QueueSongs.Clear();
+        SelectedQueueSong = null;
+        _lastSelectedQueueSong = null;
+    }
 
     partial void OnIsQueuePanelOpenChanged(bool value) => OnPropertyChanged(nameof(ShowPlaylistPanel));
 
@@ -538,6 +627,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (entry is null)
             return;
         SelectedSavedPlaylist = entry;
+        IsRightQueueTab = false;
         IsQueuePanelOpen = true;
     }
 
@@ -575,15 +665,19 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     public bool ShowMainPanels => SelectedSection is not NavigationSection.Settings
-        and not NavigationSection.Practice;
+        and not NavigationSection.Practice
+        and not NavigationSection.MidiEditor;
     public bool ShowSettingsPanel => SelectedSection == NavigationSection.Settings;
     public bool ShowPracticePanel => SelectedSection == NavigationSection.Practice;
-    public bool ShowDebraPlayerChrome => SelectedSection != NavigationSection.Practice;
+    public bool ShowMidiEditorPanel => SelectedSection == NavigationSection.MidiEditor;
+    public bool ShowDebraPlayerChrome => SelectedSection is not NavigationSection.Practice
+        and not NavigationSection.MidiEditor;
     public bool ShowLibraryPanel => SelectedSection == NavigationSection.Library;
     public bool ShowFavoritesPanel => SelectedSection == NavigationSection.Favorites;
     public bool ShowPlaylistPanel =>
         ShowMainPanels && IsQueuePanelOpen && SelectedSection is not NavigationSection.Settings
-            and not NavigationSection.Practice;
+            and not NavigationSection.Practice
+            and not NavigationSection.MidiEditor;
     public bool ShowHistoryPanel => SelectedSection == NavigationSection.History;
     public bool ShowCataloguePanel => SelectedSection == NavigationSection.Catalogue;
     public bool ShowCommunityPanel => SelectedSection == NavigationSection.Community;
@@ -697,7 +791,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public string PracticeGameSoundOnlyToggleLabel =>
         IsPracticeGameSoundOnly ? L.T(UiText.PracticeGameSoundOnlyOn) : L.T(UiText.PracticeGameSoundOnlyOff);
 
-    private static string AllStylesLabel => L.T(UiText.AllStyles);
+    private string AllStylesLabel => L.T(UiText.AllStyles);
 
     public MainViewModel()
     {
@@ -743,6 +837,21 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 _settings.Settings.LastAcademyLessonId = lessonId;
                 ScheduleSettingsSave();
             });
+
+        Sequencer = new MidiSequencerViewModel(_midiSoundEngine, HandleSequencerExportToLibrary);
+        Sequencer.SetHostCallbacks(
+            HandleSequencerExportToLibrary,
+            () => (LibrarySongs.ToList(), QueueSongs.Concat(PlaylistSongs).GroupBy(s => s.FilePath, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList(), FavoriteSongs.ToList()));
+        Sequencer.FullscreenExpandChanged += _ => OnPropertyChanged(nameof(ShowSidebar));
+
+        QueueSongs.CollectionChanged += (_, _) =>
+        {
+            RefreshQueueStats();
+            OnPropertyChanged(nameof(IsQueueEmpty));
+            RemoveFromQueueCommand.NotifyCanExecuteChanged();
+            MoveQueueSongUpCommand.NotifyCanExecuteChanged();
+            MoveQueueSongDownCommand.NotifyCanExecuteChanged();
+        };
 
         _libraryViewSource.Source = LibrarySongs;
         _libraryViewSource.View.Filter = FilterLibrarySong;
@@ -830,6 +939,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         NavItems.Add(new NavItemViewModel { Section = NavigationSection.Catalogue, Icon = "☁" });
         NavItems.Add(new NavItemViewModel { Section = NavigationSection.Community, Icon = "🌐" });
         NavItems.Add(new NavItemViewModel { Section = NavigationSection.Practice, Icon = "🎹" });
+        NavItems.Add(new NavItemViewModel { Section = NavigationSection.MidiEditor, Icon = "🎛" });
         NavItems.Add(new NavItemViewModel { Section = NavigationSection.Favorites, Icon = "♥" });
         NavItems.Add(new NavItemViewModel { Section = NavigationSection.History, Icon = "🕐" });
         NavItems.Add(new NavItemViewModel { Section = NavigationSection.Settings, Icon = "⚙" });
@@ -1575,72 +1685,29 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    public async Task CheckForUpdatesOnStartupAsync()
+    public Task CheckForUpdatesOnStartupAsync()
     {
-        try
-        {
-            await RefreshUpdateAvailabilityAsync().ConfigureAwait(false);
-
-            // Warn right away: pop the download overlay at startup (unless this
-            // version was already dismissed with "Later" — availability is false then).
-            if (IsUpdateAvailable)
-                await UiDispatcher.RunAsync(ShowUpdateOverlay).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            AppPaths.WriteDiagnosticLog("update-check-startup", ex);
-        }
+        IsUpdateAvailable = false;
+        return Task.CompletedTask;
     }
 
     [RelayCommand]
-    private async Task CheckForUpdates()
+    private Task CheckForUpdates()
     {
-        await RefreshUpdateAvailabilityAsync().ConfigureAwait(true);
-        if (IsUpdateAvailable)
-            ShowUpdateOverlay();
+        IsUpdateAvailable = false;
+        return Task.CompletedTask;
     }
 
-    private async Task RefreshUpdateAvailabilityAsync()
+    private Task RefreshUpdateAvailabilityAsync()
     {
-        var manifest = await _appUpdate.ResolveManifestAsync(_settings.Settings, _discordCredentials)
-            .ConfigureAwait(false);
-        var available = _appUpdate.IsUpdateAvailable(manifest, _settings.Settings.LastDismissedUpdateVersion);
-
-        if (manifest is null)
-            AppPaths.WriteDiagnosticLog("update-check", new InvalidOperationException(
-                "No release manifest resolved. Ensure discord-catalogue.json includes releaseManifestChannelId and releaseManifestMessageId, or set a manifest URL in Settings."));
-
-        await UiDispatcher.RunAsync(() =>
-        {
-            _pendingUpdateManifest = available ? manifest : null;
-            IsUpdateAvailable = available;
-        }).ConfigureAwait(false);
+        IsUpdateAvailable = false;
+        return Task.CompletedTask;
     }
 
     [RelayCommand]
     private void ShowUpdateOverlay()
     {
-        if (_pendingUpdateManifest is null)
-            return;
-
-        var owner = Application.Current?.MainWindow;
-        Windows.UpdateOverlayWindow? window = null;
-        var vm = new UpdateOverlayViewModel(
-            _pendingUpdateManifest,
-            _appUpdate,
-            dismissedVersion =>
-            {
-                if (!string.IsNullOrWhiteSpace(dismissedVersion))
-                {
-                    _settings.Settings.LastDismissedUpdateVersion = dismissedVersion;
-                    _settings.Save();
-                    IsUpdateAvailable = false;
-                }
-            },
-            () => window?.Close());
-
-        window = new Windows.UpdateOverlayWindow(vm) { Owner = owner };
-        window.ShowDialog();
+        IsUpdateAvailable = false;
     }
 
     [RelayCommand]
@@ -1659,6 +1726,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowMainPanels));
         OnPropertyChanged(nameof(ShowSettingsPanel));
         OnPropertyChanged(nameof(ShowPracticePanel));
+        OnPropertyChanged(nameof(ShowMidiEditorPanel));
         OnPropertyChanged(nameof(ShowLibraryPanel));
         OnPropertyChanged(nameof(ShowHistoryPanel));
         OnPropertyChanged(nameof(ShowCataloguePanel));
@@ -2187,6 +2255,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             ApplyCatalogueSort();
             _catalogueViewSource.View.Refresh();
             RefreshCatalogueStats();
+            RefreshRecommendedTracks();
         }
     }
 
@@ -2385,6 +2454,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             RestorePersistedPracticeLibrary();
             RestoreLastPracticeSongSelection();
             RefreshLibraryStats();
+            if (RecommendedTracks.Count == 0)
+                RefreshRecommendedTracks();
         }
         finally
         {
@@ -3039,6 +3110,177 @@ public partial class MainViewModel : ObservableObject, IDisposable
         RefreshPlaylistStats();
         ScheduleAutoSave();
     }
+
+    private Song? ResolveQueueSong(Song? candidate)
+    {
+        if (candidate is null)
+            return null;
+        return QueueSongs.FirstOrDefault(s => s.Id == candidate.Id)
+            ?? QueueSongs.FirstOrDefault(s => s.FilePath.Equals(candidate.FilePath, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public void AddToQueueAt(Song song, int? insertIndex = null)
+    {
+        var existing = -1;
+        for (var i = 0; i < QueueSongs.Count; i++)
+        {
+            if (QueueSongs[i].FilePath.Equals(song.FilePath, StringComparison.OrdinalIgnoreCase))
+            {
+                existing = i;
+                break;
+            }
+        }
+
+        if (existing >= 0)
+        {
+            if (insertIndex is int target)
+                MoveQueueSongToIndex(QueueSongs[existing], target);
+            return;
+        }
+
+        var queuedSong = song.CloneForPlaylist();
+        SyncSongFavoriteFlag(queuedSong);
+
+        if (insertIndex is int index)
+            QueueSongs.Insert(Math.Clamp(index, 0, QueueSongs.Count), queuedSong);
+        else
+            QueueSongs.Add(queuedSong);
+    }
+
+    [RelayCommand]
+    private async Task AddToQueueAsync(Song? song)
+    {
+        if (song is not null)
+        {
+            AddToQueueAt(song);
+            return;
+        }
+
+        if (SelectedSection == NavigationSection.Catalogue && SelectedCatalogueTrack is not null)
+        {
+            var downloaded = await ResolveCatalogueTrackAsSongAsync(SelectedCatalogueTrack);
+            if (downloaded is not null)
+                AddToQueueAt(downloaded);
+            return;
+        }
+
+        if (SelectedSection == NavigationSection.Community && SelectedCommunitySong is not null)
+        {
+            var communitySong = SelectedCommunitySong;
+            try
+            {
+                CommunityStatusText = L.F(UiText.CommunityDownloading, communitySong.DisplayTitle);
+                var path = communitySong.Origin == CommunityOrigin.Debra && communitySong.DebraTrack is not null
+                    ? await _discordCatalogue.ResolvePlayablePathAsync(communitySong.DebraTrack, _discordCredentials?.BotToken)
+                    : await _communityCatalogue.DownloadToCacheAsync(communitySong);
+                var loaded = await Task.Run(() =>
+                    _library.AddFile(path, SmartTranspose, StrictNoteRange, communitySong.DisplayTitle));
+                AddToQueueAt(loaded);
+                CommunityStatusText = "Added to queue.";
+            }
+            catch (Exception ex)
+            {
+                AppPaths.WriteDiagnosticLog("community-queue", ex);
+                DebraDialogs.Error("Queue", ExceptionMessageHelper.FormatUserMessage(ex));
+            }
+            return;
+        }
+
+        if (SelectedSection == NavigationSection.Library && SelectedLibrarySong is not null)
+        {
+            AddToQueueAt(SelectedLibrarySong);
+            return;
+        }
+
+        if (SelectedSection == NavigationSection.Favorites && SelectedFavoriteSong is not null)
+        {
+            AddToQueueAt(SelectedFavoriteSong);
+            return;
+        }
+
+        var dialog = new OpenFileDialog
+        {
+            Title = "Add MIDI File to Queue",
+            Filter = "MIDI Files (*.mid;*.midi)|*.mid;*.midi",
+            Multiselect = true,
+            CheckFileExists = true
+        };
+        if (dialog.ShowDialog() == true && dialog.FileNames.Length > 0)
+        {
+            foreach (var filePath in dialog.FileNames)
+            {
+                try
+                {
+                    var loaded = await Task.Run(() => _library.AddFile(filePath, SmartTranspose, StrictNoteRange));
+                    AddToQueueAt(loaded);
+                }
+                catch (Exception ex)
+                {
+                    AppPaths.WriteDiagnosticLog("queue-add-file", ex);
+                }
+            }
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRemoveFromQueue))]
+    private void RemoveFromQueue(Song? song)
+    {
+        song = ResolveQueueSong(song ?? SelectedQueueSong ?? _lastSelectedQueueSong);
+        if (song is null)
+            return;
+
+        QueueSongs.Remove(song);
+        if (SelectedQueueSong?.Id == song.Id)
+            SelectedQueueSong = null;
+        if (_lastSelectedQueueSong?.Id == song.Id)
+            _lastSelectedQueueSong = null;
+    }
+
+    private bool CanRemoveFromQueue(Song? song) =>
+        ResolveQueueSong(song ?? SelectedQueueSong ?? _lastSelectedQueueSong) is not null;
+
+    public void MoveQueueSongToIndex(Song song, int targetIndex)
+    {
+        song = ResolveQueueSong(song) ?? song;
+        var fromIndex = QueueSongs.IndexOf(song);
+        if (fromIndex < 0)
+            return;
+        targetIndex = Math.Clamp(targetIndex, 0, QueueSongs.Count - 1);
+        if (fromIndex == targetIndex)
+            return;
+        QueueSongs.Move(fromIndex, targetIndex);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanMoveQueueSong))]
+    private void MoveQueueSongUp(Song? song)
+    {
+        song = ResolveQueueSong(song ?? SelectedQueueSong ?? _lastSelectedQueueSong);
+        if (song is null)
+            return;
+        var idx = QueueSongs.IndexOf(song);
+        if (idx <= 0)
+            return;
+        QueueSongs.Move(idx, idx - 1);
+        SelectedQueueSong = song;
+        _lastSelectedQueueSong = song;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanMoveQueueSong))]
+    private void MoveQueueSongDown(Song? song)
+    {
+        song = ResolveQueueSong(song ?? SelectedQueueSong ?? _lastSelectedQueueSong);
+        if (song is null)
+            return;
+        var idx = QueueSongs.IndexOf(song);
+        if (idx < 0 || idx >= QueueSongs.Count - 1)
+            return;
+        QueueSongs.Move(idx, idx + 1);
+        SelectedQueueSong = song;
+        _lastSelectedQueueSong = song;
+    }
+
+    private bool CanMoveQueueSong(Song? song) =>
+        ResolveQueueSong(song ?? SelectedQueueSong ?? _lastSelectedQueueSong) is not null;
 
     private bool CanRemoveFromPlaylist(Song? song) =>
         ResolvePlaylistSong(song ?? SelectedPlaylistSong ?? _lastSelectedPlaylistSong) is not null;
@@ -4111,6 +4353,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 FinalizeHistory(PlaybackStatus.Stopped);
 
                 NowPlayingTitle = CatalogueTitleHelper.GetDisplayTitle(song.Title, song.FilePath);
+                HasNowPlaying = true;
                 ApplyPlaybackCalibrationOnLoad(song.FilePath);
             }).ConfigureAwait(false);
 
@@ -4125,6 +4368,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 await UiDispatcher.RunAsync(() =>
                 {
                     _suppressPlaybackUi = false;
+                    HasNowPlaying = _nowPlaying is not null;
                     DebraDialogs.Warning(
                         "Cannot play",
                         $"No playable notes ({_keyMapping.MappedNoteCount} keys in layout).\n\n" +
@@ -4137,7 +4381,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
             if (!await PrepareGameConnectionAsync().ConfigureAwait(false))
             {
-                await UiDispatcher.RunAsync(() => _suppressPlaybackUi = false).ConfigureAwait(false);
+                await UiDispatcher.RunAsync(() =>
+                {
+                    _suppressPlaybackUi = false;
+                    HasNowPlaying = _nowPlaying is not null;
+                }).ConfigureAwait(false);
                 return;
             }
 
@@ -4149,6 +4397,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 try
                 {
                     _nowPlaying = song;
+                    HasNowPlaying = true;
                     var playbackList = _activePlaybackList != ActivePlaybackList.None
                         ? _activePlaybackList
                         : ResolvePlaybackListForSong(song);
@@ -4241,10 +4490,189 @@ public partial class MainViewModel : ObservableObject, IDisposable
             };
             UiDispatcher.Run(() =>
             {
+                HasNowPlaying = _nowPlaying is not null;
                 CommitHistoryEntry(failedItem);
                 DebraDialogs.Error("Playback error", $"Failed to play: {ExceptionMessageHelper.FormatUserMessage(ex)}");
             });
         }
+    }
+
+    public void RefreshRecommendedTracks()
+    {
+        var candidates = new List<RecommendedTrackItem>();
+        foreach (var t in CatalogueTracks)
+        {
+            if (string.IsNullOrWhiteSpace(t.DisplayTitle))
+                continue;
+            var style = FormatRecommendationStyle(t.StyleName);
+            var sub = string.IsNullOrWhiteSpace(style)
+                ? (t.DurationMs > 0 ? TimeFormat.FromMillisecondsLong(t.DurationMs) : "Discover")
+                : t.DurationMs > 0
+                    ? $"{style}  •  {TimeFormat.FromMillisecondsLong(t.DurationMs)}"
+                    : style;
+            var (songName, artist) = SplitTitleAndArtist(t.DisplayTitle);
+            candidates.Add(new RecommendedTrackItem
+            {
+                FullTitle = t.DisplayTitle,
+                SongName = songName,
+                Artist = artist,
+                StyleLabel = sub,
+                CatalogueTrack = t
+            });
+        }
+
+        if (candidates.Count < 6)
+        {
+            foreach (var s in LibrarySongs)
+            {
+                if (string.IsNullOrWhiteSpace(s.DisplayTitle))
+                    continue;
+                var sub = s.DurationMs > 0 ? $"Library  •  {TimeFormat.FromMillisecondsLong(s.DurationMs)}" : "Library";
+                var (songName, artist) = SplitTitleAndArtist(s.DisplayTitle);
+                candidates.Add(new RecommendedTrackItem
+                {
+                    FullTitle = s.DisplayTitle,
+                    SongName = songName,
+                    Artist = artist,
+                    StyleLabel = sub,
+                    LibrarySong = s
+                });
+            }
+        }
+
+        var picks = new List<RecommendedTrackItem>(6);
+        var seenTitles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (candidates.Count > 0 && picks.Count < 6)
+        {
+            var idx = Random.Shared.Next(candidates.Count);
+            var pick = candidates[idx];
+            candidates[idx] = candidates[^1];
+            candidates.RemoveAt(candidates.Count - 1);
+
+            if (seenTitles.Add(pick.FullTitle))
+                picks.Add(pick);
+        }
+
+        RecommendedTracks.Clear();
+        foreach (var pick in picks)
+            RecommendedTracks.Add(pick);
+
+        // Queue active/upcoming carousel slides at the front in display order (picks[0] first).
+        for (var i = picks.Count - 1; i >= 0; i--)
+            TrackArtworkResolver.PrefetchHighPriority(picks[i].FullTitle, picks[i].StyleLabel, jumpToFront: true);
+
+        SetActiveRecommendationAt(0, direction: 1);
+        OnPropertyChanged(nameof(ShowNowPlayingRecommendations));
+    }
+
+    private void SetActiveRecommendationAt(int index, int direction)
+    {
+        if (RecommendedTracks.Count == 0)
+        {
+            ActiveRecommendationIndex = 0;
+            ActiveRecommendation = null;
+            return;
+        }
+
+        var wrapped = ((index % RecommendedTracks.Count) + RecommendedTracks.Count) % RecommendedTracks.Count;
+        for (var i = 0; i < RecommendedTracks.Count; i++)
+            RecommendedTracks[i].IsActive = i == wrapped;
+
+        ActiveRecommendationIndex = wrapped;
+        ActiveRecommendation = RecommendedTracks[wrapped];
+        TrackArtworkResolver.PrefetchHighPriority(ActiveRecommendation.FullTitle, ActiveRecommendation.StyleLabel, jumpToFront: true);
+        RecommendationSlideDirection?.Invoke(direction);
+    }
+
+    private static (string SongName, string Artist) SplitTitleAndArtist(string displayTitle)
+    {
+        var sep = displayTitle.IndexOf(" - ", StringComparison.Ordinal);
+        if (sep > 0 && sep + 3 < displayTitle.Length)
+        {
+            var artist = displayTitle[..sep].Trim();
+            var songName = displayTitle[(sep + 3)..].Trim();
+            if (!string.IsNullOrEmpty(artist) && !string.IsNullOrEmpty(songName))
+                return (songName, artist);
+        }
+        return (displayTitle.Trim(), string.Empty);
+    }
+
+    private static string FormatRecommendationStyle(string? rawStyle)
+    {
+        if (string.IsNullOrWhiteSpace(rawStyle))
+            return string.Empty;
+
+        var s = rawStyle.Trim();
+        var dlIdx = s.IndexOf("music-dl-", StringComparison.OrdinalIgnoreCase);
+        if (dlIdx >= 0)
+            s = s[(dlIdx + "music-dl-".Length)..];
+        else
+        {
+            var barIdx = s.IndexOf('|');
+            if (barIdx < 0)
+                barIdx = s.IndexOf('︱');
+            if (barIdx >= 0 && barIdx + 1 < s.Length)
+                s = s[(barIdx + 1)..];
+        }
+
+        s = s.Replace('-', ' ').Trim();
+        if (string.IsNullOrWhiteSpace(s))
+            return string.Empty;
+
+        if (s.Equals("ffxiv", StringComparison.OrdinalIgnoreCase)) return "FFXIV";
+        if (s.Equals("wwm", StringComparison.OrdinalIgnoreCase)) return "WWM";
+        if (s.Equals("kpop", StringComparison.OrdinalIgnoreCase)) return "K-Pop";
+        if (s.Equals("jpop", StringComparison.OrdinalIgnoreCase)) return "J-Pop";
+        if (s.Equals("ost", StringComparison.OrdinalIgnoreCase)) return "OST";
+
+        return System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(s.ToLowerInvariant());
+    }
+
+    [RelayCommand]
+    private void NextRecommendation()
+    {
+        if (RecommendedTracks.Count > 1)
+            SetActiveRecommendationAt(ActiveRecommendationIndex + 1, direction: 1);
+    }
+
+    [RelayCommand]
+    private void PreviousRecommendation()
+    {
+        if (RecommendedTracks.Count > 1)
+            SetActiveRecommendationAt(ActiveRecommendationIndex - 1, direction: -1);
+    }
+
+    [RelayCommand]
+    private void SelectRecommendation(RecommendedTrackItem? item)
+    {
+        if (item is null)
+            return;
+        var idx = RecommendedTracks.IndexOf(item);
+        if (idx < 0 || idx == ActiveRecommendationIndex)
+            return;
+        SetActiveRecommendationAt(idx, direction: idx > ActiveRecommendationIndex ? 1 : -1);
+    }
+
+    [RelayCommand]
+    private void ShuffleRecommendations() => RefreshRecommendedTracks();
+
+    [RelayCommand]
+    private Task PlayActiveRecommendation() => PlayRecommendedTrack(ActiveRecommendation);
+
+    [RelayCommand]
+    private async Task PlayRecommendedTrack(RecommendedTrackItem? item)
+    {
+        if (item is null)
+            return;
+
+        if (item.CatalogueTrack is not null)
+        {
+            await PlayCatalogueTrackCoreAsync(item.CatalogueTrack, startPlayback: true);
+            return;
+        }
+
+        if (item.LibrarySong is not null)
+            await PlaySongFromListAsync(item.LibrarySong, ActivePlaybackList.Library, startPlayback: true);
     }
 
     private Task<MidiPrepareResult> PrepareSongOnBackgroundAsync(Song song) =>
@@ -5462,6 +5890,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private static ActivePlaybackList MapPrimarySelection(PrimarySelectionSource source) =>
         source switch
         {
+            PrimarySelectionSource.Queue => ActivePlaybackList.Queue,
             PrimarySelectionSource.Playlist => ActivePlaybackList.Playlist,
             PrimarySelectionSource.Catalogue => ActivePlaybackList.Catalogue,
             PrimarySelectionSource.Community => ActivePlaybackList.Community,
@@ -5477,6 +5906,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             _activePlaybackList = MapPrimarySelection(source);
         if (source != PrimarySelectionSource.Library)
             SelectedLibrarySong = null;
+        if (source != PrimarySelectionSource.Queue)
+            SelectedQueueSong = null;
         if (source != PrimarySelectionSource.Playlist)
             SelectedPlaylistSong = null;
         if (source != PrimarySelectionSource.Favorites)
@@ -5514,6 +5945,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 case PrimarySelectionSource.Library:
                     SelectedLibrarySong = song;
                     break;
+                case PrimarySelectionSource.Queue:
+                    SelectedQueueSong = song;
+                    break;
                 case PrimarySelectionSource.Playlist:
                     SelectedPlaylistSong = song;
                     break;
@@ -5544,6 +5978,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
             case ActivePlaybackList.Favorites when song is not null:
                 SetPrimaryListSelection(PrimarySelectionSource.Favorites, song);
                 break;
+            case ActivePlaybackList.Queue when song is not null:
+                SetPrimaryListSelection(PrimarySelectionSource.Queue, song);
+                break;
             case ActivePlaybackList.Playlist when song is not null:
                 SetPrimaryListSelection(PrimarySelectionSource.Playlist, song);
                 break;
@@ -5561,6 +5998,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             ActivePlaybackList.Library => SelectedLibrarySong ?? _lastSelectedLibrarySong,
             ActivePlaybackList.Favorites => SelectedFavoriteSong ?? _lastSelectedFavoriteSong,
+            ActivePlaybackList.Queue => SelectedQueueSong ?? _lastSelectedQueueSong,
             ActivePlaybackList.Playlist => SelectedPlaylistSong ?? _lastSelectedPlaylistSong,
             _ => null
         };
@@ -5578,6 +6016,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             ActivePlaybackList.Library => SelectedLibrarySong,
             ActivePlaybackList.Favorites => SelectedFavoriteSong,
+            ActivePlaybackList.Queue => SelectedQueueSong,
             ActivePlaybackList.Playlist => SelectedPlaylistSong,
             _ => null
         };
@@ -5590,6 +6029,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private ActivePlaybackList ResolvePrimaryPlaybackListByPriority()
     {
+        if (SelectedQueueSong is not null)
+            return ActivePlaybackList.Queue;
         if (SelectedPlaylistSong is not null)
             return ActivePlaybackList.Playlist;
         if (SelectedCatalogueTrack is not null)
@@ -5600,6 +6041,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return ActivePlaybackList.Favorites;
         if (SelectedLibrarySong is not null)
             return ActivePlaybackList.Library;
+        if (_lastSelectedQueueSong is not null)
+            return ActivePlaybackList.Queue;
         if (_lastSelectedPlaylistSong is not null)
             return ActivePlaybackList.Playlist;
         if (_lastSelectedCatalogueTrack is not null)
@@ -5634,6 +6077,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             NavigationSection.Favorites when SongIsInList(song, ActivePlaybackList.Favorites)
                 => ActivePlaybackList.Favorites,
             NavigationSection.Library => ActivePlaybackList.Library,
+            _ when SongIsInList(song, ActivePlaybackList.Queue) => ActivePlaybackList.Queue,
             _ when SongIsInList(song, ActivePlaybackList.Playlist) => ActivePlaybackList.Playlist,
             _ when SongIsInList(song, ActivePlaybackList.Favorites) => ActivePlaybackList.Favorites,
             _ => ActivePlaybackList.Library
@@ -5645,6 +6089,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             ActivePlaybackList.Library => GetFilteredLibrarySongs().Any(s => s.Id == song.Id),
             ActivePlaybackList.Favorites => GetFilteredFavoriteSongs().Any(s => s.Id == song.Id),
+            ActivePlaybackList.Queue => QueueSongs.Any(s => s.Id == song.Id),
             ActivePlaybackList.Playlist => GetFilteredPlaylistSongs().Any(s => s.Id == song.Id),
             _ => false
         };
@@ -5656,6 +6101,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             ActivePlaybackList.Library => FindSongIndex(GetFilteredLibrarySongs(), song),
             ActivePlaybackList.Favorites => FindSongIndex(GetFilteredFavoriteSongs(), song),
+            ActivePlaybackList.Queue => FindSongIndex(QueueSongs.ToList(), song),
             ActivePlaybackList.Playlist => FindSongIndex(GetFilteredPlaylistSongs(), song),
             _ => -1
         };
@@ -5742,6 +6188,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private ActivePlaybackList ResolveActivePlaybackList()
     {
         if (IsRightQueueTab
+            && QueueSongs.Count > 0
+            && _activePlaybackList == ActivePlaybackList.Queue)
+            return ActivePlaybackList.Queue;
+
+        if (IsRightPlaylistTab
             && PlaylistSongs.Count > 0
             && _activePlaybackList == ActivePlaybackList.Playlist)
             return ActivePlaybackList.Playlist;
@@ -5750,10 +6201,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return _activePlaybackList;
 
         if (IsRightQueueTab
-            && PlaylistSongs.Count > 0
+            && QueueSongs.Count > 0
             && _nowPlaying is not null
-            && PlaylistSongs.Any(s => s.FilePath.Equals(_nowPlaying.FilePath, StringComparison.OrdinalIgnoreCase)))
-            return ActivePlaybackList.Playlist;
+            && QueueSongs.Any(s => s.FilePath.Equals(_nowPlaying.FilePath, StringComparison.OrdinalIgnoreCase)))
+            return ActivePlaybackList.Queue;
 
         if (_primarySelection != PrimarySelectionSource.None)
             return MapPrimarySelection(_primarySelection);
@@ -6019,6 +6470,25 @@ public partial class MainViewModel : ObservableObject, IDisposable
                         await StartSongAsync(song);
                     return;
                 }
+                case ActivePlaybackList.Queue:
+                {
+                    var songs = QueueSongs.ToList();
+                    if (songs.Count == 0)
+                    {
+                        StopPlaybackAtEnd();
+                        return;
+                    }
+
+                    var current = ResolveSongListIndex(songs, GetNavigationSongForList(ActivePlaybackList.Queue));
+                    _activeListIndex = ResolveAdjacentIndex(songs.Count, current, forward);
+                    _activePlaybackList = ActivePlaybackList.Queue;
+                    var song = songs[_activeListIndex];
+                    SyncListSelectionForActivePlayback(ActivePlaybackList.Queue, song);
+                    SetActivePlaybackContext(ActivePlaybackList.Queue, song);
+                    if (autoStart)
+                        await StartSongAsync(song);
+                    return;
+                }
                 case ActivePlaybackList.Playlist:
                 {
                     var songs = GetFilteredPlaylistSongs();
@@ -6224,6 +6694,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
         });
     }
 
+    private void RefreshQueueStats()
+    {
+        var count = QueueSongs.Count;
+        long totalMs = 0;
+        foreach (var song in QueueSongs)
+            totalMs += song.DurationMs;
+        QueueStatsText = $"{count} {L.T(UiText.StatsSongs)} • {TimeFormat.FromMilliseconds(totalMs)}";
+    }
+
     private void RefreshPlaylistStats()
     {
         int count;
@@ -6277,6 +6756,23 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
 
         NotifyTrashCommandsCanExecute();
+    }
+
+    partial void OnSelectedQueueSongChanged(Song? value)
+    {
+        if (value is not null)
+        {
+            _lastSelectedQueueSong = value;
+            OnPrimaryListItemSelected(PrimarySelectionSource.Queue);
+        }
+        else if (_primarySelection == PrimarySelectionSource.Queue)
+        {
+            _primarySelection = PrimarySelectionSource.None;
+        }
+
+        RemoveFromQueueCommand.NotifyCanExecuteChanged();
+        MoveQueueSongUpCommand.NotifyCanExecuteChanged();
+        MoveQueueSongDownCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnSelectedPlaylistSongChanged(Song? value)
@@ -6579,16 +7075,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void RefreshNavLabels()
     {
-        if (NavItems.Count < 7)
+        if (NavItems.Count < 8)
             return;
 
         NavItems[0].Label = L.T(UiText.NavLibrary);
         NavItems[1].Label = L.T(UiText.NavCatalogue);
         NavItems[2].Label = L.T(UiText.NavCommunity);
         NavItems[3].Label = L.T(UiText.NavPractice);
-        NavItems[4].Label = L.T(UiText.NavFavorites);
-        NavItems[5].Label = L.T(UiText.NavHistory);
-        NavItems[6].Label = L.T(UiText.NavSettings);
+        NavItems[4].Label = L.T(UiText.NavMidiEditor);
+        NavItems[5].Label = L.T(UiText.NavFavorites);
+        NavItems[6].Label = L.T(UiText.NavHistory);
+        NavItems[7].Label = L.T(UiText.NavSettings);
     }
 
     private void NotifyTrashCommandsCanExecute()
@@ -6596,6 +7093,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         RemoveFromLibraryCommand.NotifyCanExecuteChanged();
         RemoveFromPracticeLibraryCommand.NotifyCanExecuteChanged();
         RemoveFromPlaylistCommand.NotifyCanExecuteChanged();
+        RemoveFromQueueCommand.NotifyCanExecuteChanged();
         RemoveFromFavoritesCommand.NotifyCanExecuteChanged();
     }
 
@@ -7196,8 +7694,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
             _input.ClearLiveQueue();
         }
 
+        if (value != NavigationSection.MidiEditor)
+            Sequencer.StopPlayback();
+
+        if (value == NavigationSection.MidiEditor && _playback.State is PlaybackState.Playing or PlaybackState.Paused)
+            StopCommand.Execute(null);
+
         if (value == NavigationSection.Practice)
         {
+            _midiSoundEngine.ResetChannel0ForPractice();
             IsPracticeAcademyOverlayOpen = false;
             EndAcademyTour();
             AcademyPanel.EnsureLoaded();
@@ -7226,6 +7731,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowMainPanels));
         OnPropertyChanged(nameof(ShowSettingsPanel));
         OnPropertyChanged(nameof(ShowPracticePanel));
+        OnPropertyChanged(nameof(ShowMidiEditorPanel));
         OnPropertyChanged(nameof(ShowLibraryPanel));
         OnPropertyChanged(nameof(ShowHistoryPanel));
         OnPropertyChanged(nameof(ShowCataloguePanel));
@@ -7233,6 +7739,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowFavoritesPanel));
         OnPropertyChanged(nameof(ShowPlaylistPanel));
         OnPropertyChanged(nameof(ShowDebraPlayerChrome));
+        OnPropertyChanged(nameof(ShowSidebar));
         OnPropertyChanged(nameof(IsFfxivChatVisible));
         OnPropertyChanged(nameof(ActiveSearchText));
     }
@@ -7310,6 +7817,35 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private static double? SafeCoord(double value) =>
         double.IsFinite(value) ? value : null;
 
+    public bool TryHandleSequencerKeyDown(Key key, ModifierKeys modifiers, bool isRepeat) =>
+        SelectedSection == NavigationSection.MidiEditor && Sequencer.TryHandleKeyDown(key, modifiers, isRepeat);
+
+    public bool TryHandleSequencerKeyUp(Key key, ModifierKeys modifiers) =>
+        SelectedSection == NavigationSection.MidiEditor && Sequencer.TryHandleKeyUp(key, modifiers);
+
+    [RelayCommand]
+    private void OpenSelectedSongInSequencer(Song? song)
+    {
+        song ??= SelectedLibrarySong;
+        if (song is null || !File.Exists(song.FilePath))
+            return;
+
+        Sequencer.LoadMidiFileIntoEditor(song.FilePath);
+        Navigate(NavigationSection.MidiEditor);
+    }
+
+    private void HandleSequencerExportToLibrary(string filePath, bool startGamePlay)
+    {
+        if (!File.Exists(filePath))
+            return;
+
+        var song = EnsureSongInLibrary(filePath);
+        AddSongToPracticeLibrary(song);
+        SelectedLibrarySong = song;
+        Navigate(NavigationSection.Library);
+        _ = PlaySongFromListAsync(song, ActivePlaybackList.Library, startPlayback: startGamePlay);
+    }
+
     public void Dispose()
     {
         _uiTimer.Stop();
@@ -7318,6 +7854,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _practiceSession.Dispose();
         _playback.Dispose();
         _practiceSound.Dispose();
+        Sequencer.Dispose();
         _midiSoundEngine.Dispose();
         _hypnotoadRetryTimer?.Stop();
         _hypnotoad.Dispose();

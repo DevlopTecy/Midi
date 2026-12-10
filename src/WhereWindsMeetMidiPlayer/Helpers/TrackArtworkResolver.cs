@@ -69,6 +69,17 @@ public static class TrackArtworkResolver
 
     public static ImageSource ResolveForItem(object? item)
     {
+        if (TryResolveLookupTitle(item, out var lookupTitle, out var hint))
+        {
+            if (Services.OnlineArtworkService.Instance.TryGetCachedImage(lookupTitle, out var realCover) &&
+                realCover is not null)
+            {
+                return realCover;
+            }
+
+            Services.OnlineArtworkService.Instance.QueueLookup(lookupTitle, hint, highPriority: false);
+        }
+
         var relativePath = ResolveRelativePathForItem(item);
         return LoadCached(relativePath);
     }
@@ -81,8 +92,56 @@ public static class TrackArtworkResolver
             return LoadCached(Themes.ThemeService.GetPlayerThumbFile());
         }
 
+        if (Services.OnlineArtworkService.Instance.TryGetCachedImage(title, out var realCover) &&
+            realCover is not null)
+        {
+            return realCover;
+        }
+
+        Services.OnlineArtworkService.Instance.QueueLookup(title, subtitle, highPriority: true, jumpToFront: true);
         var relativePath = ResolveRelativePath(title, subtitle, string.Empty);
         return LoadCached(relativePath);
+    }
+
+    public static void PrefetchHighPriority(string? title, string? hint = null, bool jumpToFront = false)
+    {
+        if (!string.IsNullOrWhiteSpace(title))
+            Services.OnlineArtworkService.Instance.QueueLookup(title, hint, highPriority: true, jumpToFront: jumpToFront);
+    }
+
+    public static bool TryResolveLookupTitle(object? item, out string title, out string? hint)
+    {
+        switch (item)
+        {
+            case CatalogueTrack ct:
+                title = ct.DisplayTitle;
+                hint = ct.StyleName;
+                return !string.IsNullOrWhiteSpace(title);
+            case CommunitySong cs:
+                var baseTitle = cs.DisplayTitle;
+                if (!string.IsNullOrWhiteSpace(baseTitle) && !baseTitle.Contains(" - ", StringComparison.Ordinal))
+                {
+                    if (!string.IsNullOrWhiteSpace(cs.DisplayArtist))
+                        baseTitle = $"{cs.DisplayArtist} - {baseTitle}";
+                    else if (!string.IsNullOrWhiteSpace(cs.SourceWork) && cs.SourceWork != "?")
+                        baseTitle = $"{cs.SourceWork} - {baseTitle}";
+                }
+                title = baseTitle;
+                hint = $"{cs.SourceWork} {cs.Artist}".Trim();
+                return !string.IsNullOrWhiteSpace(title);
+            case Song s:
+                title = s.DisplayTitle;
+                hint = s.DetectedKey;
+                return !string.IsNullOrWhiteSpace(title);
+            case HistoryItem h:
+                title = h.SongTitle;
+                hint = null;
+                return !string.IsNullOrWhiteSpace(title);
+            default:
+                title = string.Empty;
+                hint = null;
+                return false;
+        }
     }
 
     public static string ResolveRelativePathForItem(object? item) => item switch

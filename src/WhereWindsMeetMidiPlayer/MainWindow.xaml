@@ -5,6 +5,7 @@
         xmlns:vm="clr-namespace:WhereWindsMeetMidiPlayer.ViewModels"
         xmlns:models="clr-namespace:WhereWindsMeetMidiPlayer.Models"
         xmlns:controls="clr-namespace:WhereWindsMeetMidiPlayer.Controls"
+        xmlns:views="clr-namespace:WhereWindsMeetMidiPlayer.Views"
         xmlns:behaviors="clr-namespace:WhereWindsMeetMidiPlayer.Behaviors"
         xmlns:asset="clr-namespace:WhereWindsMeetMidiPlayer.Helpers"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
@@ -107,7 +108,9 @@
                 </Grid.ColumnDefinitions>
                 <Border Width="38" Height="38" CornerRadius="8" ClipToBounds="True" Margin="0,0,12,0"
                         Background="{DynamicResource Brush.BgElevated}">
-                    <Image Source="{Binding Converter={StaticResource TrackCoverConverter}}" Stretch="UniformToFill"
+                    <Image Source="{Binding Converter={StaticResource TrackCoverConverter}}"
+                           asset:TrackArtworkRefreshBehavior.Enable="True"
+                           Stretch="UniformToFill"
                            RenderOptions.BitmapScalingMode="HighQuality"/>
                 </Border>
                 <TextBlock Grid.Column="1" Style="{StaticResource Text.SongRowTitle}" Text="{Binding DisplayTitle}"
@@ -142,7 +145,9 @@
                 </Grid.ColumnDefinitions>
                 <Border Grid.Column="0" Width="38" Height="38" CornerRadius="8" ClipToBounds="True" Margin="0,0,12,0"
                         Background="{DynamicResource Brush.BgElevated}">
-                    <Image Source="{Binding Converter={StaticResource TrackCoverConverter}}" Stretch="UniformToFill"
+                    <Image Source="{Binding Converter={StaticResource TrackCoverConverter}}"
+                           asset:TrackArtworkRefreshBehavior.Enable="True"
+                           Stretch="UniformToFill"
                            RenderOptions.BitmapScalingMode="HighQuality"/>
                 </Border>
                 <Border Grid.Column="1" Background="{DynamicResource Brush.NewBadge}" CornerRadius="4"
@@ -175,7 +180,9 @@
                 </Grid.ColumnDefinitions>
                 <Border Grid.Column="0" Width="38" Height="38" CornerRadius="8" ClipToBounds="True" Margin="0,0,12,0"
                         Background="{DynamicResource Brush.BgElevated}">
-                    <Image Source="{Binding Converter={StaticResource TrackCoverConverter}}" Stretch="UniformToFill"
+                    <Image Source="{Binding Converter={StaticResource TrackCoverConverter}}"
+                           asset:TrackArtworkRefreshBehavior.Enable="True"
+                           Stretch="UniformToFill"
                            RenderOptions.BitmapScalingMode="HighQuality"/>
                 </Border>
                 <Border Grid.Column="1" Background="{DynamicResource Brush.NewBadge}" CornerRadius="4"
@@ -218,7 +225,9 @@
                 </Grid.ColumnDefinitions>
                 <Border Grid.Column="0" Width="38" Height="38" CornerRadius="8" ClipToBounds="True" Margin="0,0,10,0"
                         Background="{DynamicResource Brush.BgElevated}">
-                    <Image Source="{Binding Converter={StaticResource TrackCoverConverter}}" Stretch="UniformToFill"
+                    <Image Source="{Binding Converter={StaticResource TrackCoverConverter}}"
+                           asset:TrackArtworkRefreshBehavior.Enable="True"
+                           Stretch="UniformToFill"
                            RenderOptions.BitmapScalingMode="HighQuality"/>
                 </Border>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -286,6 +295,85 @@
                 </DataTrigger>
             </DataTemplate.Triggers>
         </DataTemplate>
+
+        <DataTemplate x:Key="QueueSongTemplate">
+            <Grid x:Name="RowRoot" VerticalAlignment="Center" Background="Transparent">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Border Grid.Column="0" Width="38" Height="38" CornerRadius="8" ClipToBounds="True" Margin="0,0,10,0"
+                        Background="{DynamicResource Brush.BgElevated}">
+                    <Image Source="{Binding Converter={StaticResource TrackCoverConverter}}"
+                           asset:TrackArtworkRefreshBehavior.Enable="True"
+                           Stretch="UniformToFill"
+                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="♥" Foreground="{DynamicResource Brush.Gold}" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center"
+                                   Visibility="{Binding IsFavorite, Converter={StaticResource BoolToVis}}"/>
+                        <TextBlock Grid.Column="1" Style="{StaticResource Text.SongRowTitle}" FontSize="12.5" Text="{Binding DisplayTitle}"
+                                   ToolTip="{Binding DisplayTitle}"/>
+                    </Grid>
+                    <TextBlock FontSize="11" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,2,0,0">
+                        <Run Text="Track #"/><Run Text="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=(ItemsControl.AlternationIndex), Converter={StaticResource IndexPlusOneConverter}, Mode=OneWay}"/>
+                    </TextBlock>
+                </StackPanel>
+
+                <TextBlock Grid.Column="2" Text="♫" Foreground="{DynamicResource Brush.Gold}" VerticalAlignment="Center" FontSize="13" Margin="4,0,2,0">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Value="True">
+                                    <DataTrigger.Binding>
+                                        <MultiBinding Converter="{StaticResource IsNowPlayingHighlight}">
+                                            <Binding/>
+                                            <Binding Path="DataContext.NowPlayingPath" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                            <Binding Path="DataContext.NowPlayingCatalogueTrackId" RelativeSource="{RelativeSource AncestorType=Window}"/>
+                                        </MultiBinding>
+                                    </DataTrigger.Binding>
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel x:Name="HoverActions" Orientation="Horizontal" VerticalAlignment="Center" Visibility="Collapsed">
+                        <Button Content="↑" Style="{StaticResource Button.Icon.Small}" FontSize="11"
+                                Command="{Binding DataContext.MoveQueueSongUpCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                CommandParameter="{Binding}" ToolTip="{Binding DataContext.Ui.PlaylistMoveUp, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}"/>
+                        <Button Content="↓" Style="{StaticResource Button.Icon.Small}" FontSize="11"
+                                Command="{Binding DataContext.MoveQueueSongDownCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                CommandParameter="{Binding}" ToolTip="{Binding DataContext.Ui.PlaylistMoveDown, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}"/>
+                        <Button Content="✕" Style="{StaticResource Button.Icon.Small}" FontSize="10.5"
+                                Command="{Binding DataContext.RemoveFromQueueCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                CommandParameter="{Binding}" ToolTip="Remove from queue"/>
+                    </StackPanel>
+                    <Button Content="▶" Style="{StaticResource Button.Icon.Row}" VerticalAlignment="Center"
+                            CommandParameter="{Binding}"
+                            ToolTip="{Binding DataContext.Ui.PlayTooltip, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}"
+                            Click="SongRowPlay_OnClick"/>
+                </StackPanel>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter TargetName="HoverActions" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter TargetName="HoverActions" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
     </Window.Resources>
 
     <!-- Seamless Reference-Matched Frame (#0B0C0F sidebar + #111216 stage) -->
@@ -306,7 +394,8 @@
                                    Grid.Column="0"
                                    HorizontalAlignment="Left"
                                    VerticalAlignment="Stretch"
-                                   NavItems="{Binding NavItems}"/>
+                                   NavItems="{Binding NavItems}"
+                                   Visibility="{Binding ShowSidebar, Converter={StaticResource BoolToVis}}"/>
 
             <!-- RIGHT STAGE (#111216): Top Search Header + Main Workspace -->
             <Grid Grid.Column="1" Background="{DynamicResource Brush.WindowBackground}">
@@ -337,22 +426,10 @@
                         <Button Content="✕" Style="{StaticResource Button.WindowClose}" Click="Close_OnClick"/>
                     </StackPanel>
 
-                    <!-- Right Utility Icons: Update, Discord, Keybinds, Pin, Help, Game Avatar Pill -->
+                    <!-- Right Utility Icons: Discord, Keybinds, Pin, Help, Game Avatar Pill -->
                     <StackPanel x:Name="TourTarget_Header" DockPanel.Dock="Right" Orientation="Horizontal"
                                 VerticalAlignment="Center" Margin="0,0,4,0"
                                 shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                        <Button Content="{Binding Ui.HeaderUpdate}" Style="{StaticResource Button.UpdatePulse}"
-                                Command="{Binding ShowUpdateOverlayCommand}"
-                                ToolTip="{Binding Ui.HeaderUpdateTooltip}"
-                                Visibility="{Binding IsUpdateAvailable, Converter={StaticResource BoolToVis}}"
-                                FontSize="11" Margin="0,0,4,0"/>
-                        <Button Style="{StaticResource Button.Icon}" Width="30" Height="30"
-                                Command="{Binding CheckForUpdatesCommand}"
-                                ToolTip="{Binding Ui.HeaderUpdateTooltip}" Margin="0,0,2,0">
-                            <Path Data="{StaticResource Icon.Bell}" Width="14.5" Height="14.5" Stretch="Uniform"
-                                  Fill="Transparent" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                  StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/>
-                        </Button>
                         <Button Style="{StaticResource Button.Icon}" Width="30" Height="30"
                                 Command="{Binding OpenDiscordCommand}" ToolTip="{Binding Ui.HeaderDiscordTooltip}"
                                 Margin="0,0,2,0">
@@ -703,13 +780,13 @@
                                                                     <Border x:Name="CardBd" Background="{DynamicResource Brush.BgElevated}" CornerRadius="10"
                                                                             BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1.5" Padding="10,10,10,8">
                                                                         <StackPanel>
-                                                                            <Border Height="54" CornerRadius="6" Background="#0F1426" BorderBrush="#263159" BorderThickness="1" Padding="6">
+                                                                            <Border Height="54" CornerRadius="6" Background="#0D0F14" BorderBrush="#282D3A" BorderThickness="1" Padding="6">
                                                                                 <Grid>
-                                                                                    <Border Width="22" HorizontalAlignment="Left" Background="#17203D" CornerRadius="3"/>
+                                                                                    <Border Width="22" HorizontalAlignment="Left" Background="#090B0F" CornerRadius="3"/>
                                                                                     <StackPanel Margin="28,4,4,0">
-                                                                                        <Border Height="7" Width="54" HorizontalAlignment="Left" Background="#384D8C" CornerRadius="3" Margin="0,0,0,5"/>
-                                                                                        <Border Height="5" Width="72" HorizontalAlignment="Left" Background="#1E294D" CornerRadius="2" Margin="0,0,0,4"/>
-                                                                                        <Border Height="5" Width="46" HorizontalAlignment="Left" Background="#1E294D" CornerRadius="2"/>
+                                                                                        <Border Height="7" Width="54" HorizontalAlignment="Left" Background="#D8B36A" CornerRadius="3" Margin="0,0,0,5"/>
+                                                                                        <Border Height="5" Width="72" HorizontalAlignment="Left" Background="#6D95BA" CornerRadius="2" Margin="0,0,0,4"/>
+                                                                                        <Border Height="5" Width="46" HorizontalAlignment="Left" Background="#1B1F29" CornerRadius="2"/>
                                                                                     </StackPanel>
                                                                                     <Border x:Name="Badge" Width="16" Height="16" CornerRadius="8" Background="{DynamicResource Brush.Gold}"
                                                                                             HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed">
@@ -1105,26 +1182,13 @@
                                                 </StackPanel>
                                             </StackPanel>
 
-                                            <!-- TAB 6: ADVANCED & UPDATES -->
+                                            <!-- TAB 6: ADVANCED -->
                                             <StackPanel behaviors:SmoothTransitionBehavior.IsEnabled="True" behaviors:SmoothTransitionBehavior.SlideDistance="8"
                                                         Visibility="{Binding IsSettingsAdvanced, Converter={StaticResource BoolToVis}}">
                                                 <TextBlock Text="{Binding Ui.SettingsAdvancedSettings}" FontFamily="{StaticResource Font.Display}"
                                                            FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
-                                                <TextBlock Text="Release feed configuration, community channels, and diagnostics."
+                                                <TextBlock Text="Community channels and studio links."
                                                            FontSize="12.5" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,4,0,22"/>
-
-                                                <TextBlock Text="{Binding Ui.SettingsReleaseManifest}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}" Margin="0,0,0,8"/>
-                                                <Grid Margin="0,0,0,18">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBox Text="{Binding ReleaseManifestUrl, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource TextBox.Search.Compact}"/>
-                                                    <Button Grid.Column="1" Content="{Binding Ui.HeaderUpdate}" Style="{StaticResource Button.Gold}" Margin="10,0,0,0"
-                                                            Command="{Binding CheckForUpdatesCommand}"/>
-                                                </Grid>
-
-                                                <Border Height="1" Background="{DynamicResource Brush.Border}" Opacity="0.55" Margin="0,0,0,18"/>
 
                                                 <StackPanel Orientation="Horizontal">
                                                     <Button Content="{Binding Ui.HeaderDiscord}" Style="{StaticResource Button.Ghost}" Margin="0,0,10,0"
@@ -1539,6 +1603,10 @@
                         </Grid>
                     </controls:ChromeFadeCard>
 
+                    <!-- ONLINE SEQUENCER-STYLE MIDI EDITOR -->
+                    <views:MidiSequencerView DataContext="{Binding Sequencer}"
+                                             Visibility="{Binding DataContext.ShowMidiEditorPanel, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"/>
+
                     <!-- MAIN 2-PANE STAGE: Center Hero + Discover/Browse (Left) | Queue/Playlist Dock (Right) -->
                     <Grid x:Name="MainPanelsGrid" Visibility="{Binding ShowMainPanels, Converter={StaticResource BoolToVis}}"
                           HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
@@ -1843,7 +1911,15 @@
                                                  Drop="LibraryDropTarget_OnDrop"
                                                  PreviewMouseLeftButtonDown="LibraryList_OnPreviewMouseLeftButtonDown"
                                                  PreviewMouseLeftButtonUp="SongList_OnPreviewMouseLeftButtonUp"
-                                                 PreviewMouseMove="LibraryList_OnPreviewMouseMove"/>
+                                                 PreviewMouseMove="LibraryList_OnPreviewMouseMove">
+                                            <ListBox.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Edit in Sequencer"
+                                                              Command="{Binding OpenSelectedSongInSequencerCommand}"
+                                                              CommandParameter="{Binding SelectedLibrarySong}"/>
+                                                </ContextMenu>
+                                            </ListBox.ContextMenu>
+                                        </ListBox>
                                     </DockPanel>
                                 </controls:ChromeFadeCard>
 
@@ -1901,7 +1977,9 @@
                                                         </Grid.ColumnDefinitions>
                                                         <Border Width="38" Height="38" CornerRadius="8" ClipToBounds="True"
                                                                 Margin="0,0,12,0" Background="{DynamicResource Brush.BgElevated}">
-                                                            <Image Source="{Binding Converter={StaticResource TrackCoverConverter}}" Stretch="UniformToFill"
+                                                            <Image Source="{Binding Converter={StaticResource TrackCoverConverter}}"
+                                                                   asset:TrackArtworkRefreshBehavior.Enable="True"
+                                                                   Stretch="UniformToFill"
                                                                    RenderOptions.BitmapScalingMode="HighQuality"/>
                                                         </Border>
                                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
@@ -1998,18 +2076,60 @@
                                            Visibility="{Binding IsRightQueueTab, Converter={StaticResource BoolToVis}}">
                                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                                         <Button Content="{Binding Ui.PlaylistAdd}" Style="{StaticResource Button.Ghost}"
-                                                Command="{Binding AddToPlaylistCommand}"
-                                                Margin="0,0,4,0" Padding="10,0" Height="28" MinHeight="28" FontSize="11"
+                                                Command="{Binding AddToQueueCommand}"
+                                                Margin="0,0,4,0" Padding="9,0" Height="28" MinHeight="28" FontSize="11"
                                                 ToolTip="Add selected or MIDI file to queue"/>
-                                        <Button Content="▲" Style="{StaticResource Button.Icon}" Width="28" Height="28" FontSize="10"
-                                                Command="{Binding MovePlaylistSongUpCommand}" Margin="0,0,2,0"
+                                        <Grid Margin="0,0,4,0">
+                                            <ToggleButton x:Name="QueuePlaylistBtn"
+                                                          Style="{StaticResource Toggle.DebraPill}" Height="28" Padding="8,0"
+                                                          IsChecked="{Binding IsQueuePlaylistMenuOpen, Mode=TwoWay}"
+                                                          ToolTip="Queue a Playlist, Favorites, or Clear Queue">
+                                                <TextBlock Text="+ Playlist ▾" FontSize="10.5" FontWeight="SemiBold"/>
+                                            </ToggleButton>
+                                            <Popup IsOpen="{Binding IsQueuePlaylistMenuOpen, Mode=TwoWay}"
+                                                   PlacementTarget="{Binding ElementName=QueuePlaylistBtn}"
+                                                   Placement="Bottom" StaysOpen="False" AllowsTransparency="True">
+                                                <Border Background="{DynamicResource Brush.CardBackground}"
+                                                        BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                                                        CornerRadius="10" Padding="6" Width="220" MaxHeight="340">
+                                                    <StackPanel>
+                                                        <Button Style="{StaticResource Button.Ghost}" HorizontalContentAlignment="Left"
+                                                                Height="28" Padding="10,0" Content="Queue All Favorites"
+                                                                Command="{Binding QueueFavoritesCommand}"/>
+                                                        <Button Style="{StaticResource Button.Ghost}" HorizontalContentAlignment="Left"
+                                                                Height="28" Padding="10,0" Content="Queue Whole Library"
+                                                                Command="{Binding QueueLibraryCommand}"/>
+                                                        <Separator Margin="4,4"/>
+                                                        <TextBlock Text="Saved Playlists" FontSize="10.5" FontWeight="Bold"
+                                                                   Foreground="{DynamicResource Brush.Gold}" Margin="8,2,8,4"/>
+                                                        <ItemsControl ItemsSource="{Binding SavedPlaylists}">
+                                                            <ItemsControl.ItemTemplate>
+                                                                <DataTemplate>
+                                                                    <Button Style="{StaticResource Button.Ghost}" HorizontalContentAlignment="Left"
+                                                                            Height="26" Padding="10,0" Content="{Binding Name}"
+                                                                            Command="{Binding DataContext.QueueSavedPlaylistCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                            CommandParameter="{Binding}"/>
+                                                                </DataTemplate>
+                                                            </ItemsControl.ItemTemplate>
+                                                        </ItemsControl>
+                                                        <Separator Margin="4,4"/>
+                                                        <Button Style="{StaticResource Button.Ghost}" HorizontalContentAlignment="Left"
+                                                                Height="26" Padding="10,0" Foreground="#F87171"
+                                                                Content="Clear Queue"
+                                                                Command="{Binding ClearQueueSongsCommand}"/>
+                                                    </StackPanel>
+                                                </Border>
+                                            </Popup>
+                                        </Grid>
+                                        <Button Content="▲" Style="{StaticResource Button.Icon}" Width="26" Height="28" FontSize="10"
+                                                Command="{Binding MoveQueueSongUpCommand}" Margin="0,0,2,0"
                                                 ToolTip="{Binding Ui.PlaylistMoveUp}"/>
-                                        <Button Content="▼" Style="{StaticResource Button.Icon}" Width="28" Height="28" FontSize="10"
-                                                Command="{Binding MovePlaylistSongDownCommand}" Margin="0,0,4,0"
+                                        <Button Content="▼" Style="{StaticResource Button.Icon}" Width="26" Height="28" FontSize="10"
+                                                Command="{Binding MoveQueueSongDownCommand}" Margin="0,0,4,0"
                                                 ToolTip="{Binding Ui.PlaylistMoveDown}"/>
-                                        <controls:SongTrashBin Width="28" Height="28"
-                                                               Command="{Binding RemoveFromPlaylistCommand}"
-                                                               CommandParameter="{Binding SelectedPlaylistSong}"/>
+                                        <controls:SongTrashBin Width="26" Height="28"
+                                                               Command="{Binding RemoveFromQueueCommand}"
+                                                               CommandParameter="{Binding SelectedQueueSong}"/>
                                     </StackPanel>
                                     <TextBlock Text="Up Next" FontSize="12" FontWeight="SemiBold"
                                                Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center"/>
@@ -2140,6 +2260,7 @@
                                                                     SelectedItem="{Binding SelectedPlaylistSortOption, Mode=TwoWay}"
                                                                     DisplayMemberPath="Label"/>
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="6,0,0,0" VerticalAlignment="Center">
+                                            <Button Content="→ Queue" Style="{StaticResource Button.Ghost}" Command="{Binding SendCurrentPlaylistToQueueCommand}" Margin="0,0,4,0" Padding="8,0" Height="30" MinHeight="30" FontSize="11" ToolTip="Send this playlist into Up Next Queue"/>
                                             <Button Content="{Binding Ui.PlaylistAdd}" Style="{StaticResource Button.Ghost}" Command="{Binding AddToPlaylistCommand}" Margin="0,0,4,0" Padding="10,0" Height="30" MinHeight="30" FontSize="11"/>
                                             <Button Content="▲" Style="{StaticResource Button.Icon}" Width="28" Height="28" FontSize="10" Command="{Binding MovePlaylistSongUpCommand}" Margin="0,0,2,0" ToolTip="{Binding Ui.PlaylistMoveUp}" IsEnabled="{Binding IsPlaylistManualSort}"/>
                                             <Button Content="▼" Style="{StaticResource Button.Icon}" Width="28" Height="28" FontSize="10" Command="{Binding MovePlaylistSongDownCommand}" Margin="0,0,4,0" ToolTip="{Binding Ui.PlaylistMoveDown}" IsEnabled="{Binding IsPlaylistManualSort}"/>
@@ -2150,7 +2271,10 @@
 
                                 <!-- Bottom Telemetry + Stats -->
                                 <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-                                    <TextBlock Text="{Binding PlaylistStatsText}" Style="{StaticResource Text.Muted}" Margin="0,0,0,8"/>
+                                    <TextBlock Text="{Binding QueueStatsText}" Style="{StaticResource Text.Muted}" Margin="0,0,0,8"
+                                               Visibility="{Binding IsRightQueueTab, Converter={StaticResource BoolToVis}}"/>
+                                    <TextBlock Text="{Binding PlaylistStatsText}" Style="{StaticResource Text.Muted}" Margin="0,0,0,8"
+                                               Visibility="{Binding IsRightPlaylistTab, Converter={StaticResource BoolToVis}}"/>
                                     <Border x:Name="TourTarget_NowPlaying">
                                         <controls:DebraNowPlayingArt HorizontalAlignment="Stretch"
                                             NowPlayingTitle="{Binding NowPlayingTitle}"
@@ -2161,8 +2285,27 @@
                                     </Border>
                                 </StackPanel>
 
-                                <!-- Queue / Playlist Songs List -->
+                                <!-- Dedicated Queue Songs List (isolated from Saved Playlists) -->
+                                <Grid Visibility="{Binding IsRightQueueTab, Converter={StaticResource BoolToVis}}">
+                                    <ListBox x:Name="QueueList"
+                                             ItemsSource="{Binding QueueSongs}"
+                                             ItemTemplate="{StaticResource QueueSongTemplate}"
+                                             SelectedItem="{Binding SelectedQueueSong}"
+                                             Style="{StaticResource ListBox.Debra}"
+                                             ItemContainerStyle="{StaticResource ListBoxItem.Playlist}"
+                                             AlternationCount="10000"
+                                             MouseDoubleClick="Queue_OnDoubleClick"/>
+                                    <TextBlock Text="Queue is empty.&#x0a;Click + Add or + Playlist ▾ to queue songs."
+                                               FontSize="12" TextAlignment="Center" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20"
+                                               IsHitTestVisible="False"
+                                               Visibility="{Binding IsQueueEmpty, Converter={StaticResource BoolToVis}}"/>
+                                </Grid>
+
+                                <!-- Saved Playlist Editor List -->
                                 <ListBox x:Name="PlaylistList"
+                                         Visibility="{Binding IsRightPlaylistTab, Converter={StaticResource BoolToVis}}"
                                          ItemsSource="{Binding FilteredPlaylistSongs}"
                                          ItemTemplate="{StaticResource PlaylistSongTemplate}"
                                          SelectedItem="{Binding SelectedPlaylistSong}"

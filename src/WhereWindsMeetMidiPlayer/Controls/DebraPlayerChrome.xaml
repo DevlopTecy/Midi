@@ -4,11 +4,160 @@
              xmlns:controls="clr-namespace:WhereWindsMeetMidiPlayer.Controls"
              xmlns:behaviors="clr-namespace:WhereWindsMeetMidiPlayer.Behaviors">
 
-    <!-- Wuxia Ink & Bronze Atmospheric Hero NOW PLAYING Stage -->
+    <!-- Hero NOW PLAYING Stage / Full-Box 8s Spotify-Style Recommendation Carousel -->
     <Border Background="{DynamicResource Brush.HeroStageBackground}"
             BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
-            CornerRadius="14" Padding="18,16,18,12" Margin="0,2,0,0">
+            CornerRadius="14" ClipToBounds="True" MinHeight="268" Margin="0,2,0,0">
         <Grid Background="Transparent">
+            <!-- LAYER A: FULL-BOX SPOTIFY-STYLE RECOMMENDATION CAROUSEL (when no music playing) -->
+            <Grid x:Name="RecommendationCarouselHost" Height="268" ClipToBounds="True"
+                  MouseEnter="RecommendationCarousel_OnMouseEnter"
+                  MouseLeave="RecommendationCarousel_OnMouseLeave"
+                  Visibility="{Binding ShowNowPlayingRecommendations, Converter={StaticResource BoolToVis}}">
+                <!-- Atmospheric Full-Bleed Blurred Artwork Backdrop (ImageBrush avoids Image.Measure inflation) -->
+                <Rectangle Opacity="0.28" IsHitTestVisible="False">
+                    <Rectangle.Effect>
+                        <BlurEffect Radius="28"/>
+                    </Rectangle.Effect>
+                    <Rectangle.Fill>
+                        <ImageBrush x:Name="RecommendationBackdropBrush" Stretch="UniformToFill">
+                            <ImageBrush.ImageSource>
+                                <MultiBinding Converter="{StaticResource TrackCoverConverter}">
+                                    <Binding Path="ActiveRecommendation.FullTitle"/>
+                                    <Binding Path="ActiveRecommendation.StyleLabel"/>
+                                </MultiBinding>
+                            </ImageBrush.ImageSource>
+                        </ImageBrush>
+                    </Rectangle.Fill>
+                </Rectangle>
+                <Border Background="{DynamicResource Brush.HeroStageBackground}" Opacity="0.80" IsHitTestVisible="False"/>
+
+                <!-- Foreground Carousel Layout -->
+                <Grid Margin="20,16,20,12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Top Row: Badge + Style/Duration + Slide Arrows / Shuffle -->
+                    <DockPanel Grid.Row="0" Margin="0,0,0,12">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Style="{StaticResource Button.Icon}" Content="‹" FontSize="17" Width="28" Height="28"
+                                    Command="{Binding PreviousRecommendationCommand}"
+                                    ToolTip="Previous recommendation" Margin="0,0,4,0"/>
+                            <Button Style="{StaticResource Button.Icon}" Content="›" FontSize="17" Width="28" Height="28"
+                                    Command="{Binding NextRecommendationCommand}"
+                                    ToolTip="Next recommendation" Margin="0,0,4,0"/>
+                            <Button Style="{StaticResource Button.Icon}" Content="↻" FontSize="14" Width="28" Height="28"
+                                    Command="{Binding ShuffleRecommendationsCommand}"
+                                    ToolTip="Shuffle random recommendations"/>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border CornerRadius="5" Background="{DynamicResource Brush.Gold}" Padding="7,2.5" Margin="0,0,10,0">
+                                <TextBlock Text="RECOMMENDED" FontSize="9.5" FontWeight="Bold"
+                                           Foreground="{DynamicResource Brush.OnGold}"/>
+                            </Border>
+                            <TextBlock Text="{Binding ActiveRecommendation.StyleLabel}" FontSize="11.5" FontWeight="Medium"
+                                       Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </DockPanel>
+
+                    <!-- Center Animated Slide: Large Album Picture + Song Name + Artist + Play CTA -->
+                    <Grid x:Name="RecommendationSlidePanel" Grid.Row="1" VerticalAlignment="Center"
+                          MouseLeftButtonDown="RecommendationSlide_OnMouseLeftButtonDown" Cursor="Hand">
+                        <Grid.RenderTransform>
+                            <TranslateTransform x:Name="RecommendationSlideTranslate"/>
+                        </Grid.RenderTransform>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Cover Art Picture -->
+                        <Border Grid.Column="0" Width="148" Height="148" CornerRadius="14" ClipToBounds="True"
+                                Margin="0,0,22,0" Background="{DynamicResource Brush.BgElevated}">
+                            <Border.Effect>
+                                <DropShadowEffect Color="#000000" BlurRadius="24" ShadowDepth="6" Opacity="0.50"/>
+                            </Border.Effect>
+                            <Image x:Name="RecommendationCoverImage" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality">
+                                <Image.Source>
+                                    <MultiBinding Converter="{StaticResource TrackCoverConverter}">
+                                        <Binding Path="ActiveRecommendation.FullTitle"/>
+                                        <Binding Path="ActiveRecommendation.StyleLabel"/>
+                                    </MultiBinding>
+                                </Image.Source>
+                            </Image>
+                        </Border>
+
+                        <!-- Track Name + Artist + Play Button -->
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding ActiveRecommendation.SongName}"
+                                       FontSize="24" FontWeight="Bold" LineHeight="30"
+                                       Foreground="{DynamicResource Brush.TextPrimary}"
+                                       TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxHeight="62"
+                                       ToolTip="{Binding ActiveRecommendation.FullTitle}"/>
+                            <TextBlock Text="{Binding ActiveRecommendation.Artist}"
+                                       FontSize="14.5" FontWeight="Medium"
+                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
+                                       Margin="0,5,0,0"
+                                       Visibility="{Binding ActiveRecommendation.HasArtist, Converter={StaticResource BoolToVis}}"/>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                                <Button Style="{StaticResource Button.Gold}" Height="34" MinHeight="34" Padding="18,0"
+                                        Command="{Binding PlayActiveRecommendationCommand}">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="▶" FontSize="11" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="Play Now" FontSize="12.5" FontWeight="Bold" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Bottom Row: Clickable Carousel Dots -->
+                    <ItemsControl Grid.Row="2" ItemsSource="{Binding RecommendedTracks}"
+                                  HorizontalAlignment="Center" Margin="0,10,0,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Command="{Binding DataContext.SelectRecommendationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}"
+                                        Cursor="Hand" Padding="3,4" Background="Transparent" BorderThickness="0"
+                                        ToolTip="{Binding FullTitle}">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+                                                <Border x:Name="Dot" Width="7" Height="5" CornerRadius="2.5"
+                                                        Background="{DynamicResource Brush.Border}"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                    <Setter TargetName="Dot" Property="Width" Value="22"/>
+                                                    <Setter TargetName="Dot" Property="Background" Value="{DynamicResource Brush.Gold}"/>
+                                                </DataTrigger>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Dot" Property="Background" Value="{DynamicResource Brush.GoldBright}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
+            </Grid>
+
+            <!-- LAYER B: NORMAL NOW PLAYING PLAYER STAGE (hidden while Recommendation Carousel is active) -->
+            <Grid x:Name="PlayerStageGrid" Background="Transparent" Margin="18,16,18,12"
+                  Visibility="{Binding ShowNowPlayingRecommendations, Converter={StaticResource BoolToVisInvert}}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -433,6 +582,7 @@
                 </Grid>
             </Border>
         </Border>
-    </Grid>
+            </Grid>
+        </Grid>
     </Border>
 </UserControl>

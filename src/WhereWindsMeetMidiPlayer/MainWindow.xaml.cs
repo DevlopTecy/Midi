@@ -101,7 +101,6 @@ public partial class MainWindow : Window
             ApplyMainPanelColumnRatio();
             _viewModel.StartGlobalHotkey();
             _ = _viewModel.LoadCatalogueOnStartupAsync();
-            _ = _viewModel.CheckForUpdatesOnStartupAsync();
 
         }
         catch (Exception ex)
@@ -285,12 +284,25 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (_viewModel?.TryHandleSequencerKeyDown(e.Key, Keyboard.Modifiers, e.IsRepeat) == true)
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (_viewModel?.TryHandlePracticeKeyDown(e.Key, Keyboard.Modifiers, e.IsRepeat) == true)
             e.Handled = true;
     }
 
-    private void Window_OnPreviewKeyUp(object sender, KeyEventArgs e) =>
+    private void Window_OnPreviewKeyUp(object sender, KeyEventArgs e)
+    {
+        if (_viewModel?.TryHandleSequencerKeyUp(e.Key, Keyboard.Modifiers) == true)
+        {
+            e.Handled = true;
+            return;
+        }
         _viewModel?.TryHandlePracticeKeyUp(e.Key, Keyboard.Modifiers);
+    }
 
     private void Library_OnDoubleClick(object sender, MouseButtonEventArgs e)
     {
@@ -382,6 +394,9 @@ public partial class MainWindow : Window
                 {
                     case "LibraryList":
                         list = ActivePlaybackList.Library;
+                        return true;
+                    case "QueueList":
+                        list = ActivePlaybackList.Queue;
                         return true;
                     case "PlaylistList":
                         list = ActivePlaybackList.Playlist;
@@ -877,6 +892,12 @@ public partial class MainWindow : Window
     {
         if (sender is ListBox { SelectedItem: Song song })
             _ = Vm.PlaySongFromListAsync(song, ActivePlaybackList.Favorites, startPlayback: false);
+    }
+
+    private void Queue_OnDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is ListBox { SelectedItem: Song song })
+            _ = Vm.PlaySongFromListAsync(song, ActivePlaybackList.Queue, startPlayback: true);
     }
 
     private void Playlist_OnDoubleClick(object sender, MouseButtonEventArgs e)

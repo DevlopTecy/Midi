@@ -19,6 +19,10 @@ public static class AppPaths
     public static string AcademyCacheFolder => Path.Combine(AppDataRoot, "academy-cache");
     public static string AcademyManifestCacheFile => Path.Combine(AppDataRoot, "academy-manifest-cache.json");
     public static string DiscordCredentialsFile => Path.Combine(AppDataRoot, "discord-credentials.dat");
+    public static string SequencerDraftFile => Path.Combine(AppDataRoot, "sequencer-draft.json");
+    public static string SequencerExportsFolder => Path.Combine(AppDataRoot, "sequencer-exports");
+    public static string ArtworkCacheFolder => Path.Combine(AppDataRoot, "artwork-cache");
+    public static string ArtworkIndexFile => Path.Combine(ArtworkCacheFolder, "index.json");
 
     public static void EnsureCreated()
     {
@@ -28,6 +32,8 @@ public static class AppPaths
         Directory.CreateDirectory(CatalogueCacheFolder);
         Directory.CreateDirectory(CommunityCacheFolder);
         Directory.CreateDirectory(AcademyCacheFolder);
+        Directory.CreateDirectory(SequencerExportsFolder);
+        Directory.CreateDirectory(ArtworkCacheFolder);
     }
 
     public static void WriteDiagnosticLog(string tag, Exception ex)
