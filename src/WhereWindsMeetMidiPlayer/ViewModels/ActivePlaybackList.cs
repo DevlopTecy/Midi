@@ -7,5 +7,6 @@ public enum ActivePlaybackList
     Catalogue,
     Community,
     Favorites,
+    Queue,
     Playlist
 }

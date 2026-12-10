@@ -9,116 +9,20 @@ namespace WhereWindsMeetMidiPlayer.Services;
 public sealed class AppUpdateService
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(15) };
-    private readonly DiscordReleaseService _discordRelease = new();
 
     public string InstallDirectory =>
         AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
-    public async Task<ReleaseManifest?> ResolveManifestAsync(
+    public Task<ReleaseManifest?> ResolveManifestAsync(
         AppSettings settings,
         DiscordCredentials? discord = null,
-        CancellationToken cancellationToken = default)
-    {
-        var localTestPath = Path.Combine(InstallDirectory, "debra-update-manifest.local.json");
-        if (!File.Exists(localTestPath))
-            localTestPath = Path.Combine(InstallDirectory, "toya-update-manifest.local.json");
-        if (File.Exists(localTestPath))
-        {
-            try
-            {
-                var json = await File.ReadAllTextAsync(localTestPath, cancellationToken).ConfigureAwait(false);
-                return JsonSerializer.Deserialize<ReleaseManifest>(json, new JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true
-                });
-            }
-            catch (Exception ex)
-            {
-                AppPaths.WriteDiagnosticLog("update-manifest-local-test", ex);
-            }
-        }
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<ReleaseManifest?>(null);
 
-        if (!string.IsNullOrWhiteSpace(settings.ReleaseManifestUrl))
-            return await FetchManifestAsync(settings.ReleaseManifestUrl, cancellationToken).ConfigureAwait(false);
+    public Task<ReleaseManifest?> FetchManifestAsync(string? manifestUrl, CancellationToken cancellationToken = default) =>
+        Task.FromResult<ReleaseManifest?>(null);
 
-        discord ??= DiscordCredentialStore.Load();
-        if (discord is not null &&
-            !string.IsNullOrWhiteSpace(discord.ReleaseManifestChannelId) &&
-            !string.IsNullOrWhiteSpace(discord.ReleaseManifestMessageId))
-        {
-            try
-            {
-                return await _discordRelease.FetchManifestFromDiscordAsync(discord, cancellationToken)
-                    .ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                AppPaths.WriteDiagnosticLog("update-manifest-discord", ex);
-            }
-        }
-
-        var localPath = Path.Combine(InstallDirectory, "debra-update-manifest.json");
-        if (!File.Exists(localPath))
-            localPath = Path.Combine(InstallDirectory, "toya-update-manifest.json");
-        if (File.Exists(localPath))
-        {
-            try
-            {
-                var json = await File.ReadAllTextAsync(localPath, cancellationToken).ConfigureAwait(false);
-                return JsonSerializer.Deserialize<ReleaseManifest>(json, new JsonSerializerOptions
-                {
-                    PropertyNameCaseInsensitive = true
-                });
-            }
-            catch (Exception ex)
-            {
-                AppPaths.WriteDiagnosticLog("update-manifest-local", ex);
-            }
-        }
-
-        var urlFile = Path.Combine(InstallDirectory, "debra-update-manifest.url");
-        if (!File.Exists(urlFile))
-            urlFile = Path.Combine(InstallDirectory, "toya-update-manifest.url");
-        if (File.Exists(urlFile))
-        {
-            try
-            {
-                var url = (await File.ReadAllTextAsync(urlFile, cancellationToken).ConfigureAwait(false)).Trim();
-                return await FetchManifestAsync(url, cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                AppPaths.WriteDiagnosticLog("update-manifest-url-file", ex);
-            }
-        }
-
-        return null;
-    }
-
-    public async Task<ReleaseManifest?> FetchManifestAsync(string? manifestUrl, CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrWhiteSpace(manifestUrl))
-            return null;
-
-        try
-        {
-            var json = await Http.GetStringAsync(manifestUrl, cancellationToken).ConfigureAwait(false);
-            return JsonSerializer.Deserialize<ReleaseManifest>(json, new JsonSerializerOptions
-            {
-                PropertyNameCaseInsensitive = true
-            });
-        }
-        catch (Exception ex)
-        {
-            AppPaths.WriteDiagnosticLog("update-manifest", ex);
-            return null;
-        }
-    }
-
-    public bool IsUpdateAvailable(ReleaseManifest? manifest, string? dismissedVersion) =>
-        manifest is not null
-        && AppReleaseInfo.IsNewerThanCurrent(manifest.Version)
-        && !string.Equals(dismissedVersion, manifest.Version, StringComparison.OrdinalIgnoreCase);
+    public bool IsUpdateAvailable(ReleaseManifest? manifest, string? dismissedVersion) => false;
 
     public string ResolveDownloadFileName(ReleaseManifest manifest)
     {

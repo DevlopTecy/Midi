@@ -57,9 +57,9 @@ public static class ThemeService
 
         var source = themeId switch
         {
-            Wuxia => new Uri("/Themes/DebraPaletteWuxia.xaml", UriKind.Relative),
-            Ffxiv => new Uri("/Themes/DebraPaletteFfxiv.xaml", UriKind.Relative),
-            _ => new Uri("/Themes/DebraPaletteSakura.xaml", UriKind.Relative)
+            Wuxia => new Uri("/Debramidi_;component/Themes/DebraPaletteWuxia.xaml", UriKind.Relative),
+            Ffxiv => new Uri("/Debramidi_;component/Themes/DebraPaletteFfxiv.xaml", UriKind.Relative),
+            _ => new Uri("/Debramidi_;component/Themes/DebraPaletteSakura.xaml", UriKind.Relative)
         };
 
         merged.Insert(0, new ResourceDictionary { Source = source });
