@@ -98,6 +98,7 @@ public partial class MainViewModel
                 CommunityStatusText = cached.Count == 0
                     ? L.T(UiText.CommunityEmptyHint)
                     : string.Empty;
+                RefreshOverviewShelves();
             }).ConfigureAwait(false);
         }
         catch (Exception ex)

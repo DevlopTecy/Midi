@@ -4,6 +4,7 @@ namespace WhereWindsMeetMidiPlayer.Localization;
 
 public sealed partial class LocalizedUi : ObservableObject
 {
+    public string NavOverview => L.T(UiText.NavOverview);
     public string NavLibrary => L.T(UiText.NavLibrary);
     public string NavCatalogue => L.T(UiText.NavCatalogue);
     public string NavPractice => L.T(UiText.NavPractice);
@@ -12,6 +13,7 @@ public sealed partial class LocalizedUi : ObservableObject
     public string NavFavorites => L.T(UiText.NavFavorites);
     public string NavHistory => L.T(UiText.NavHistory);
     public string NavSettings => L.T(UiText.NavSettings);
+    public string SectionOverview => L.T(UiText.SectionOverview);
     public string SectionSettings => L.T(UiText.SectionSettings);
     public string SectionLibrary => L.T(UiText.SectionLibrary);
     public string SectionHistory => L.T(UiText.SectionHistory);

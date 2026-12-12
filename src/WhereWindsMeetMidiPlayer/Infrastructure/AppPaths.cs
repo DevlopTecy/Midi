@@ -23,6 +23,7 @@ public static class AppPaths
     public static string SequencerExportsFolder => Path.Combine(AppDataRoot, "sequencer-exports");
     public static string ArtworkCacheFolder => Path.Combine(AppDataRoot, "artwork-cache");
     public static string ArtworkIndexFile => Path.Combine(ArtworkCacheFolder, "index.json");
+    public static string ChartRankCacheFile => Path.Combine(AppDataRoot, "online-charts-cache.json");
 
     public static void EnsureCreated()
     {

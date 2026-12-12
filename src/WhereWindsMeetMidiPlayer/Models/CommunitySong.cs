@@ -68,7 +68,7 @@ public sealed class CommunitySong
             var created = CreatedAt.Value.Kind == DateTimeKind.Unspecified
                 ? DateTime.SpecifyKind(CreatedAt.Value, DateTimeKind.Utc)
                 : CreatedAt.Value.ToUniversalTime();
-            return created >= DateTime.UtcNow.AddMonths(-1);
+            return created >= DateTime.UtcNow.AddDays(-1);
         }
     }
 

@@ -18,6 +18,28 @@ public sealed class CatalogueTrack
     public string DisplayTitle => CatalogueTitleHelper.GetDisplayTitle(
         Title,
         !string.IsNullOrWhiteSpace(CachedFilePath) ? CachedFilePath : SourceFileName);
+
+    public string SongName => CatalogueTitleHelper.SplitArtistAndSong(DisplayTitle).SongName;
+    public string ArtistName => CatalogueTitleHelper.SplitArtistAndSong(DisplayTitle).ArtistName;
+    public bool HasArtistName => !string.IsNullOrEmpty(ArtistName);
+    public string CleanStyleName => CatalogueTitleHelper.FormatStyleLabel(StyleName);
+    public bool HasCleanStyleName => !string.IsNullOrEmpty(CleanStyleName);
+    public string SubtitleText => HasArtistName
+        ? ArtistName
+        : (HasCleanStyleName ? CleanStyleName : "Studio Catalogue");
+    public bool HasDuration => DurationMs > 0;
+    public string DurationDisplay
+    {
+        get
+        {
+            if (DurationMs <= 0)
+                return string.Empty;
+            var ts = TimeSpan.FromMilliseconds(DurationMs);
+            return ts.TotalHours >= 1
+                ? $"{(int)ts.TotalHours}:{ts.Minutes:D2}:{ts.Seconds:D2}"
+                : $"{(int)ts.TotalMinutes}:{ts.Seconds:D2}";
+        }
+    }
     public ulong GuildId { get; set; }
     public ulong ChannelId { get; set; }
     public ulong MessageId { get; set; }
@@ -38,7 +60,7 @@ public sealed class CatalogueTrack
             var posted = PostedAt.Value.Kind == DateTimeKind.Unspecified
                 ? DateTime.SpecifyKind(PostedAt.Value, DateTimeKind.Utc)
                 : PostedAt.Value.ToUniversalTime();
-            return posted >= DateTime.UtcNow.AddMonths(-1);
+            return posted >= DateTime.UtcNow.AddDays(-1);
         }
     }
 

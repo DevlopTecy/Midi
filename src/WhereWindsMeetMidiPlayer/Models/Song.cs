@@ -16,6 +16,7 @@ public sealed class Song : INotifyPropertyChanged
     public DateTime AddedAt { get; set; }
     public long DurationMs { get; set; }
     public string? DetectedKey { get; set; }
+    public string? CustomArtist { get; set; }
     public int NoteCount { get; set; }
     public int OutOfRangeNoteCount { get; set; }
 
@@ -40,6 +41,7 @@ public sealed class Song : INotifyPropertyChanged
         AddedAt = AddedAt == default ? DateTime.UtcNow : AddedAt,
         DurationMs = DurationMs,
         DetectedKey = DetectedKey,
+        CustomArtist = CustomArtist,
         NoteCount = NoteCount,
         OutOfRangeNoteCount = OutOfRangeNoteCount,
         IsFavorite = IsFavorite

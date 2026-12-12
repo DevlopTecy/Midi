@@ -2,22 +2,23 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="clr-namespace:WhereWindsMeetMidiPlayer.Controls"
-             xmlns:behaviors="clr-namespace:WhereWindsMeetMidiPlayer.Behaviors">
+             xmlns:behaviors="clr-namespace:WhereWindsMeetMidiPlayer.Behaviors"
+             xmlns:asset="clr-namespace:WhereWindsMeetMidiPlayer.Helpers">
 
-    <!-- Hero NOW PLAYING Stage / Full-Box 8s Spotify-Style Recommendation Carousel -->
+    <!-- Hero NOW PLAYING Stage / Editorial Studio Recommendation Showcase -->
     <Border Background="{DynamicResource Brush.HeroStageBackground}"
             BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
             CornerRadius="14" ClipToBounds="True" MinHeight="268" Margin="0,2,0,0">
         <Grid Background="Transparent">
-            <!-- LAYER A: FULL-BOX SPOTIFY-STYLE RECOMMENDATION CAROUSEL (when no music playing) -->
+            <!-- LAYER A: UNIQUE 2-COLUMN EDITORIAL RECOMMENDATION STAGE -->
             <Grid x:Name="RecommendationCarouselHost" Height="268" ClipToBounds="True"
                   MouseEnter="RecommendationCarousel_OnMouseEnter"
                   MouseLeave="RecommendationCarousel_OnMouseLeave"
                   Visibility="{Binding ShowNowPlayingRecommendations, Converter={StaticResource BoolToVis}}">
-                <!-- Atmospheric Full-Bleed Blurred Artwork Backdrop (ImageBrush avoids Image.Measure inflation) -->
-                <Rectangle Opacity="0.28" IsHitTestVisible="False">
+                <!-- Atmospheric Full-Bleed Blurred Artwork Backdrop -->
+                <Rectangle Opacity="0.34" IsHitTestVisible="False">
                     <Rectangle.Effect>
-                        <BlurEffect Radius="28"/>
+                        <BlurEffect Radius="32"/>
                     </Rectangle.Effect>
                     <Rectangle.Fill>
                         <ImageBrush x:Name="RecommendationBackdropBrush" Stretch="UniformToFill">
@@ -30,42 +31,96 @@
                         </ImageBrush>
                     </Rectangle.Fill>
                 </Rectangle>
-                <Border Background="{DynamicResource Brush.HeroStageBackground}" Opacity="0.80" IsHitTestVisible="False"/>
 
-                <!-- Foreground Carousel Layout -->
-                <Grid Margin="20,16,20,12">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
+                <!-- Studio Vignette Scrim (Adaptive Light/Dark Theme) -->
+                <Border IsHitTestVisible="False" Background="{DynamicResource Brush.HeroRecScrim}"/>
 
-                    <!-- Top Row: Badge + Style/Duration + Slide Arrows / Shuffle -->
-                    <DockPanel Grid.Row="0" Margin="0,0,0,12">
-                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Style="{StaticResource Button.Icon}" Content="‹" FontSize="17" Width="28" Height="28"
-                                    Command="{Binding PreviousRecommendationCommand}"
-                                    ToolTip="Previous recommendation" Margin="0,0,4,0"/>
-                            <Button Style="{StaticResource Button.Icon}" Content="›" FontSize="17" Width="28" Height="28"
-                                    Command="{Binding NextRecommendationCommand}"
-                                    ToolTip="Next recommendation" Margin="0,0,4,0"/>
-                            <Button Style="{StaticResource Button.Icon}" Content="↻" FontSize="14" Width="28" Height="28"
-                                    Command="{Binding ShuffleRecommendationsCommand}"
-                                    ToolTip="Shuffle random recommendations"/>
+                <!-- Background Transparent Sticker Overlay (die-cut translucent decals, theme-adaptive) -->
+                <Grid IsHitTestVisible="False" ClipToBounds="True">
+                    <Canvas Width="360" Height="268" HorizontalAlignment="Right" VerticalAlignment="Center" Opacity="0.9">
+                        <!-- Sweeping Musical Staff / Acoustic Wave Lines -->
+                        <Path Data="M -40,192 C 70,136 170,222 275,152 C 325,120 350,130 375,114"
+                              Stroke="{DynamicResource Brush.HeroStickerLine}" StrokeThickness="1.2" Fill="Transparent"/>
+                        <Path Data="M -20,204 C 90,148 185,232 288,164 C 335,134 358,142 380,126"
+                              Stroke="{DynamicResource Brush.HeroStickerLine}" StrokeThickness="1" Fill="Transparent"/>
+                        <Path Data="M 0,216 C 106,162 200,242 302,176 C 345,148 364,154 384,140"
+                              Stroke="{DynamicResource Brush.HeroStickerAccentSoft}" StrokeThickness="1.1" StrokeDashArray="4 3" Fill="Transparent"/>
+
+                        <!-- Translucent Tilted Studio Vinyl Seal Watermark -->
+                        <Grid Canvas.Left="172" Canvas.Top="14" Width="210" Height="210" Opacity="0.34" RenderTransformOrigin="0.5,0.5">
+                            <Grid.RenderTransform>
+                                <RotateTransform Angle="12"/>
+                            </Grid.RenderTransform>
+                            <Ellipse Stroke="{DynamicResource Brush.HeroStickerInk}" StrokeThickness="1.4" Fill="Transparent"/>
+                            <Ellipse Width="182" Height="182" Stroke="{DynamicResource Brush.HeroStickerLine}" StrokeThickness="1" StrokeDashArray="3 4" Fill="Transparent"/>
+                            <Ellipse Width="148" Height="148" Stroke="{DynamicResource Brush.HeroStickerLine}" StrokeThickness="1" Fill="Transparent"/>
+                            <Ellipse Width="112" Height="112" Stroke="{DynamicResource Brush.HeroStickerLine}" StrokeThickness="1" Fill="Transparent"/>
+                            <Ellipse Width="62" Height="62" Stroke="{DynamicResource Brush.HeroStickerAccentSoft}" StrokeThickness="1.4" Fill="{DynamicResource Brush.HeroStickerBadgeFill}"/>
+                            <Ellipse Width="15" Height="15" Stroke="{DynamicResource Brush.HeroStickerInk}" StrokeThickness="1.2" Fill="Transparent"/>
+                        </Grid>
+
+                        <!-- Tilted Frosted Die-Cut Seal Stamp -->
+                        <Border Canvas.Left="124" Canvas.Top="36" Padding="11,5" CornerRadius="14"
+                                Background="{DynamicResource Brush.HeroStickerBadgeFill}"
+                                BorderBrush="{DynamicResource Brush.HeroStickerBadgeBorder}" BorderThickness="1" Opacity="0.78"
+                                RenderTransformOrigin="0.5,0.5">
+                            <Border.RenderTransform>
+                                <RotateTransform Angle="-11"/>
+                            </Border.RenderTransform>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="✦" FontSize="10" Foreground="{DynamicResource Brush.HeroStickerAccent}" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="STUDIO EDITION" FontSize="9.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.HeroStickerBadgeText}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Pure Translucent Musical Double-Note Silhouette (no box) -->
+                        <Path Canvas.Left="118" Canvas.Top="98" Width="48" Height="48"
+                              Data="M 14,34 A 4.8,3.6 0 1 1 13.9,33.8 Z M 28,30 A 4.8,3.6 0 1 1 27.9,29.8 Z M 18.5,34 L 18.5,14 L 32.5,10 L 32.5,30 M 18.5,18.5 L 32.5,14.5"
+                              Stroke="{DynamicResource Brush.HeroStickerInk}" StrokeThickness="2" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Fill="Transparent" RenderTransformOrigin="0.5,0.5">
+                            <Path.RenderTransform><RotateTransform Angle="-12"/></Path.RenderTransform>
+                        </Path>
+
+                        <!-- Pure Translucent Soundwave Spectrum Bars (no box) -->
+                        <StackPanel Canvas.Left="168" Canvas.Top="178" Orientation="Horizontal" VerticalAlignment="Center"
+                                    Opacity="0.68" RenderTransformOrigin="0.5,0.5">
+                            <StackPanel.RenderTransform><RotateTransform Angle="6"/></StackPanel.RenderTransform>
+                            <Rectangle Width="3" Height="11" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource Brush.HeroStickerInk}" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                            <Rectangle Width="3" Height="21" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource Brush.HeroStickerAccent}" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                            <Rectangle Width="3" Height="14" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource Brush.HeroStickerInk}" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                            <Rectangle Width="3" Height="26" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource Brush.HeroStickerAccent}" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                            <Rectangle Width="3" Height="12" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource Brush.HeroStickerInk}" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                            <Rectangle Width="3" Height="18" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource Brush.HeroStickerInk}" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                            <Rectangle Width="3" Height="9" RadiusX="1.5" RadiusY="1.5" Fill="{DynamicResource Brush.HeroStickerLine}" VerticalAlignment="Center"/>
                         </StackPanel>
 
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border CornerRadius="5" Background="{DynamicResource Brush.Gold}" Padding="7,2.5" Margin="0,0,10,0">
-                                <TextBlock Text="RECOMMENDED" FontSize="9.5" FontWeight="Bold"
-                                           Foreground="{DynamicResource Brush.OnGold}"/>
-                            </Border>
-                            <TextBlock Text="{Binding ActiveRecommendation.StyleLabel}" FontSize="11.5" FontWeight="Medium"
-                                       Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </DockPanel>
+                        <!-- Pure Translucent Studio Headphones Silhouette (no box) -->
+                        <Path Canvas.Left="262" Canvas.Top="140" Width="46" Height="46"
+                              Data="M 10,27 L 10,22 A 13,13 0 0 1 36,22 L 36,27 M 9,25 L 13.5,25 L 13.5,35 L 9,35 A 2,2 0 0 1 7,33 L 7,27 A 2,2 0 0 1 9,25 Z M 32.5,25 L 37,25 A 2,2 0 0 1 39,27 L 39,33 A 2,2 0 0 1 37,35 L 32.5,35 Z"
+                              Stroke="{DynamicResource Brush.HeroStickerInk}" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Fill="Transparent" RenderTransformOrigin="0.5,0.5">
+                            <Path.RenderTransform><RotateTransform Angle="-8"/></Path.RenderTransform>
+                        </Path>
 
-                    <!-- Center Animated Slide: Large Album Picture + Song Name + Artist + Play CTA -->
-                    <Grid x:Name="RecommendationSlidePanel" Grid.Row="1" VerticalAlignment="Center"
+                        <!-- Subtle Floating Sparkle & Note Accents -->
+                        <TextBlock Canvas.Left="196" Canvas.Top="96" Text="✦" FontSize="14" Foreground="{DynamicResource Brush.HeroStickerAccent}"/>
+                        <TextBlock Canvas.Left="244" Canvas.Top="62" Text="♪" FontSize="18" Foreground="{DynamicResource Brush.HeroStickerInk}"
+                                   RenderTransformOrigin="0.5,0.5">
+                            <TextBlock.RenderTransform><RotateTransform Angle="12"/></TextBlock.RenderTransform>
+                        </TextBlock>
+                        <TextBlock Canvas.Left="88" Canvas.Top="52" Text="✧" FontSize="11" Foreground="{DynamicResource Brush.HeroStickerInk}"/>
+                        <TextBlock Canvas.Left="308" Canvas.Top="202" Text="♫" FontSize="15" Foreground="{DynamicResource Brush.HeroStickerInk}"
+                                   RenderTransformOrigin="0.5,0.5">
+                            <TextBlock.RenderTransform><RotateTransform Angle="-6"/></TextBlock.RenderTransform>
+                        </TextBlock>
+                    </Canvas>
+                </Grid>
+
+                <!-- Clean Full-Width Editorial Hero Content (no side box) -->
+                <Grid Margin="24,18,20,30">
+                    <!-- Animated Featured Cover + Vinyl Sleeve + Track Actions -->
+                    <Grid x:Name="RecommendationSlidePanel" VerticalAlignment="Center" Margin="0,0,96,0"
                           MouseLeftButtonDown="RecommendationSlide_OnMouseLeftButtonDown" Cursor="Hand">
                         <Grid.RenderTransform>
                             <TranslateTransform x:Name="RecommendationSlideTranslate"/>
@@ -75,84 +130,135 @@
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
 
-                        <!-- Cover Art Picture -->
-                        <Border Grid.Column="0" Width="148" Height="148" CornerRadius="14" ClipToBounds="True"
-                                Margin="0,0,22,0" Background="{DynamicResource Brush.BgElevated}">
-                            <Border.Effect>
-                                <DropShadowEffect Color="#000000" BlurRadius="24" ShadowDepth="6" Opacity="0.50"/>
-                            </Border.Effect>
-                            <Image x:Name="RecommendationCoverImage" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality">
-                                <Image.Source>
-                                    <MultiBinding Converter="{StaticResource TrackCoverConverter}">
-                                        <Binding Path="ActiveRecommendation.FullTitle"/>
-                                        <Binding Path="ActiveRecommendation.StyleLabel"/>
-                                    </MultiBinding>
-                                </Image.Source>
-                            </Image>
-                        </Border>
+                        <!-- Vinyl Sleeve + Crisp Framed Album Cover -->
+                        <Grid Grid.Column="0" Width="198" Height="166" Margin="0,0,22,0">
+                            <Grid Width="156" Height="156" HorizontalAlignment="Right" VerticalAlignment="Center" IsHitTestVisible="False">
+                                <Ellipse Fill="#101218" Stroke="#22FFFFFF" StrokeThickness="1"/>
+                                <Ellipse Width="132" Height="132" Stroke="#12FFFFFF" StrokeThickness="1"/>
+                                <Ellipse Width="104" Height="104" Stroke="#10FFFFFF" StrokeThickness="1"/>
+                                <Ellipse Width="54" Height="54" Fill="#1A1D26" Stroke="#66F5A524" StrokeThickness="1.2"/>
+                                <Ellipse Width="14" Height="14" Fill="#0A0B0F"/>
+                            </Grid>
 
-                        <!-- Track Name + Artist + Play Button -->
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <Border Width="166" Height="166" HorizontalAlignment="Left" CornerRadius="10" ClipToBounds="True"
+                                    Background="{DynamicResource Brush.BgElevated}"
+                                    BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+                                <Border.Effect>
+                                    <DropShadowEffect Color="#000000" BlurRadius="24" ShadowDepth="6" Opacity="0.58"/>
+                                </Border.Effect>
+                                <Image x:Name="RecommendationCoverImage" Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality">
+                                    <Image.Source>
+                                        <MultiBinding Converter="{StaticResource TrackCoverConverter}">
+                                            <Binding Path="ActiveRecommendation.FullTitle"/>
+                                            <Binding Path="ActiveRecommendation.StyleLabel"/>
+                                        </MultiBinding>
+                                    </Image.Source>
+                                </Image>
+                            </Border>
+                        </Grid>
+
+                        <!-- Featured Track Info + Clickable Artist + Studio Actions -->
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <Border Width="3" Height="11" CornerRadius="1.5"
+                                        Background="{DynamicResource Brush.Gold}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding ActiveRecommendation.StyleLabel, StringFormat='FEATURED  ·  {0}'}"
+                                           FontSize="10.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                            </StackPanel>
+
                             <TextBlock Text="{Binding ActiveRecommendation.SongName}"
-                                       FontSize="24" FontWeight="Bold" LineHeight="30"
+                                       FontSize="26" FontWeight="Bold" LineHeight="31"
                                        Foreground="{DynamicResource Brush.TextPrimary}"
-                                       TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxHeight="62"
+                                       TextTrimming="CharacterEllipsis" TextWrapping="Wrap" MaxHeight="64"
                                        ToolTip="{Binding ActiveRecommendation.FullTitle}"/>
-                            <TextBlock Text="{Binding ActiveRecommendation.Artist}"
-                                       FontSize="14.5" FontWeight="Medium"
-                                       Foreground="{DynamicResource Brush.TextMuted}"
-                                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"
-                                       Margin="0,5,0,0"
-                                       Visibility="{Binding ActiveRecommendation.HasArtist, Converter={StaticResource BoolToVis}}"/>
+
+                            <Button Command="{Binding OpenArtistByNameCommand}"
+                                    CommandParameter="{Binding ActiveRecommendation.Artist}"
+                                    Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="0"
+                                    HorizontalAlignment="Left" Margin="0,5,0,0"
+                                    ToolTip="Open Artist Album"
+                                    Visibility="{Binding ActiveRecommendation.HasArtist, Converter={StaticResource BoolToVis}}">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <TextBlock x:Name="ArtTxt" Text="{Binding ActiveRecommendation.Artist}"
+                                                   FontSize="14.5" FontWeight="Medium"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis"/>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="ArtTxt" Property="Foreground" Value="{DynamicResource Brush.Gold}"/>
+                                                <Setter TargetName="ArtTxt" Property="TextDecorations" Value="Underline"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
 
                             <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-                                <Button Style="{StaticResource Button.Gold}" Height="34" MinHeight="34" Padding="18,0"
-                                        Command="{Binding PlayActiveRecommendationCommand}">
+                                <Button Style="{StaticResource Button.Gold}" Height="35" MinHeight="35" Padding="20,0"
+                                        Command="{Binding PlayActiveRecommendationCommand}" Margin="0,0,8,0">
                                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock Text="▶" FontSize="11" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="▶" FontSize="10.5" Margin="0,0,8,0" VerticalAlignment="Center"/>
                                         <TextBlock Text="Play Now" FontSize="12.5" FontWeight="Bold" VerticalAlignment="Center"/>
                                     </StackPanel>
+                                </Button>
+
+                                <Button Style="{StaticResource Button.Ghost}" Height="35" MinHeight="35" Padding="13,0"
+                                        Command="{Binding QueueRecommendedTrackCommand}"
+                                        CommandParameter="{Binding ActiveRecommendation}"
+                                        ToolTip="Add to queue">
+                                    <TextBlock Text="+ Queue" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
                                 </Button>
                             </StackPanel>
                         </StackPanel>
                     </Grid>
-
-                    <!-- Bottom Row: Clickable Carousel Dots -->
-                    <ItemsControl Grid.Row="2" ItemsSource="{Binding RecommendedTracks}"
-                                  HorizontalAlignment="Center" Margin="0,10,0,0">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal"/>
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Button Command="{Binding DataContext.SelectRecommendationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                        CommandParameter="{Binding}"
-                                        Cursor="Hand" Padding="3,4" Background="Transparent" BorderThickness="0"
-                                        ToolTip="{Binding FullTitle}">
-                                    <Button.Template>
-                                        <ControlTemplate TargetType="Button">
-                                            <Border Background="Transparent" Padding="{TemplateBinding Padding}">
-                                                <Border x:Name="Dot" Width="7" Height="5" CornerRadius="2.5"
-                                                        Background="{DynamicResource Brush.Border}"/>
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                                    <Setter TargetName="Dot" Property="Width" Value="22"/>
-                                                    <Setter TargetName="Dot" Property="Background" Value="{DynamicResource Brush.Gold}"/>
-                                                </DataTrigger>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="Dot" Property="Background" Value="{DynamicResource Brush.GoldBright}"/>
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Button.Template>
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
                 </Grid>
+
+                <!-- Floating Top-Right Controls (no box) -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,14,16,0">
+                    <Button Style="{StaticResource Button.Icon.Small}" Content="‹" FontSize="16" Width="28" Height="28"
+                            Command="{Binding PreviousRecommendationCommand}" ToolTip="Previous"/>
+                    <Button Style="{StaticResource Button.Icon.Small}" Content="›" FontSize="16" Width="28" Height="28"
+                            Command="{Binding NextRecommendationCommand}" ToolTip="Next"/>
+                    <Button Style="{StaticResource Button.Icon.Small}" Content="↻" FontSize="13.5" Width="28" Height="28"
+                            Command="{Binding ShuffleRecommendationsCommand}" ToolTip="Shuffle picks"/>
+                </StackPanel>
+
+                <!-- Compact Interactive Slide Dots at Bottom -->
+                <ItemsControl ItemsSource="{Binding RecommendedTracks}"
+                              HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,12">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Command="{Binding DataContext.SelectRecommendationCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}"
+                                    Cursor="Hand" Padding="4,6" BorderThickness="0" Background="Transparent"
+                                    ToolTip="{Binding FullTitle}">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border Background="Transparent" Padding="{TemplateBinding Padding}">
+                                            <Border x:Name="Dot" Width="6" Height="5" CornerRadius="2.5" Background="{DynamicResource Brush.HeroDotIdle}"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Dot" Property="Background" Value="{DynamicResource Brush.HeroDotHover}"/>
+                                            </Trigger>
+                                            <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                <Setter TargetName="Dot" Property="Width" Value="22"/>
+                                                <Setter TargetName="Dot" Property="Background" Value="{DynamicResource Brush.Gold}"/>
+                                            </DataTrigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </Grid>
 
             <!-- LAYER B: NORMAL NOW PLAYING PLAYER STAGE (hidden while Recommendation Carousel is active) -->
@@ -204,7 +310,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button Style="{StaticResource Button.Icon}" Command="{Binding ToggleFavoriteCommand}"
                                 ToolTip="{Binding Ui.ChromeFavoriteTip, Mode=OneWay}" Margin="0,0,2,0">
-                            <TextBlock FontSize="17">
+                            <TextBlock FontSize="17" behaviors:HeartPopBehavior.IsEnabled="True">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
                                         <Setter Property="Text" Value="♡"/>
@@ -212,7 +318,7 @@
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsFavorite}" Value="True">
                                                 <Setter Property="Text" Value="♥"/>
-                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Gold}"/>
+                                                <Setter Property="Foreground" Value="{DynamicResource Brush.HeartRed}"/>
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>

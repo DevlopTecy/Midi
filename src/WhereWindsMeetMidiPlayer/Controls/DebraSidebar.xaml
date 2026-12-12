@@ -44,6 +44,9 @@
                                 <Setter TargetName="IconPath" Property="Stroke" Value="{DynamicResource Brush.TextPrimary}"/>
                                 <Setter TargetName="IconPath" Property="StrokeThickness" Value="2"/>
                             </DataTrigger>
+                            <DataTrigger Binding="{Binding Section}" Value="{x:Static vm:NavigationSection.Overview}">
+                                <Setter TargetName="IconPath" Property="Data" Value="{StaticResource Icon.Overview}"/>
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding Section}" Value="{x:Static vm:NavigationSection.Library}">
                                 <Setter TargetName="IconPath" Property="Data" Value="{StaticResource Icon.Library}"/>
                             </DataTrigger>

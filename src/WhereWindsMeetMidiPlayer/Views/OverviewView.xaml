@@ -1,0 +1,549 @@
+<UserControl x:Class="WhereWindsMeetMidiPlayer.Views.OverviewView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="clr-namespace:WhereWindsMeetMidiPlayer.Models"
+             xmlns:behaviors="clr-namespace:WhereWindsMeetMidiPlayer.Behaviors"
+             xmlns:asset="clr-namespace:WhereWindsMeetMidiPlayer.Helpers">
+    <UserControl.Resources>
+        <!-- Clean borderless Spotify-style square track card (hover fill only, zero stickers over art) -->
+        <DataTemplate x:Key="OverviewSquareTrackCardTemplate" DataType="{x:Type models:OverviewTrackCard}">
+            <Button Command="{Binding DataContext.PlayOverviewTrackCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    CommandParameter="{Binding}"
+                    Cursor="Hand" Padding="0" BorderThickness="0" Background="Transparent"
+                    Width="148" Margin="0,0,10,0" VerticalAlignment="Top">
+                <Button.Template>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="CardBd" Background="Transparent" CornerRadius="8" Padding="8,8,8,10">
+                            <StackPanel>
+                                <Grid Width="132" Height="132" Margin="0,0,0,9">
+                                    <Border CornerRadius="6" ClipToBounds="True" Background="{DynamicResource Brush.BgElevated}">
+                                        <Image Source="{Binding Converter={StaticResource TrackCoverConverter}}"
+                                               asset:TrackArtworkRefreshBehavior.Enable="True"
+                                               Stretch="UniformToFill"
+                                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                                    </Border>
+
+                                    <Border x:Name="PlayBadge"
+                                            Width="34" Height="34" CornerRadius="17"
+                                            Background="{DynamicResource Brush.Gold}"
+                                            HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                            Margin="0,0,8,8"
+                                            Opacity="0">
+                                        <Border.Effect>
+                                            <DropShadowEffect Color="#000000" BlurRadius="14" ShadowDepth="4" Opacity="0.55"/>
+                                        </Border.Effect>
+                                        <TextBlock Text="▶" FontSize="11" Foreground="{DynamicResource Brush.OnGold}"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                                    </Border>
+                                </Grid>
+
+                                <TextBlock Text="{Binding Title}"
+                                           FontSize="13" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.TextPrimary}"
+                                           TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding FullTitle}"/>
+                                <TextBlock Text="{Binding Subtitle}"
+                                           FontSize="11.5"
+                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                           TextTrimming="CharacterEllipsis"
+                                           Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="CardBd" Property="Background" Value="{DynamicResource Brush.BgElevated}"/>
+                                <Setter TargetName="PlayBadge" Property="Opacity" Value="1"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Button.Template>
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                  Padding="0,0,6,10">
+        <Grid>
+            <!-- Subtle edge-free ambient wash -->
+            <Border Height="150" VerticalAlignment="Top" Margin="-8,-8,-8,0" IsHitTestVisible="False">
+                <Border.Background>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#00000000" Offset="1"/>
+                        <GradientStop Color="#12888894" Offset="0"/>
+                    </LinearGradientBrush>
+                </Border.Background>
+            </Border>
+
+            <StackPanel Margin="2,4,2,6">
+                <!-- BLOCK 1: Greeting / All Artists Header + Shuffle -->
+                <DockPanel Margin="0,0,0,14">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource Button.Ghost}" Padding="10,4" MinHeight="28" FontSize="11.5"
+                                Content="Show less  ▴" Margin="0,0,6,0"
+                                Command="{Binding ToggleAllArtistsCommand}"
+                                Visibility="{Binding IsAllArtistsExpanded, Converter={StaticResource BoolToVis}}"/>
+                        <Button Style="{StaticResource Button.Icon.Small}"
+                                Content="↻" FontSize="15" Width="30" Height="30" VerticalAlignment="Center"
+                                Command="{Binding RefreshOverviewCommand}"
+                                ToolTip="Shuffle Overview"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding OverviewArtistSectionHeader}"
+                               Style="{StaticResource Text.SectionHeader}"
+                               FontSize="25" FontWeight="Bold"
+                               VerticalAlignment="Center"/>
+                </DockPanel>
+
+                <!-- Artist Albums Grid (6 at rest, full catalog when extended, matching packs when searching) -->
+                <ItemsControl ItemsSource="{Binding OverviewArtistAlbums}" Margin="0,0,0,4">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="3"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type models:OverviewArtistCard}">
+                            <Border x:Name="ArtistTileBd" Height="56" CornerRadius="6" ClipToBounds="True"
+                                    Margin="0,0,10,10"
+                                    Background="{DynamicResource Brush.BgElevated}"
+                                    BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Style.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource Brush.BgHover}"/>
+                                            </Trigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <Grid>
+                                    <Button Command="{Binding DataContext.OpenArtistAlbumCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"
+                                            Cursor="Hand" Padding="0" BorderThickness="0" Background="Transparent"
+                                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Grid Background="Transparent">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="56"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Image Grid.Column="0"
+                                                           Source="{Binding Converter={StaticResource TrackCoverConverter}}"
+                                                           asset:TrackArtworkRefreshBehavior.Enable="True"
+                                                           Stretch="UniformToFill"
+                                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="11,0,34,0">
+                                                        <TextBlock Text="{Binding ArtistName}"
+                                                                   FontSize="13" FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource Brush.TextPrimary}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   ToolTip="{Binding ArtistName}"/>
+                                                        <TextBlock Text="{Binding TrackCountText}"
+                                                                   FontSize="11"
+                                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   Margin="0,1,0,0"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+
+                                    <!-- Favorite Heart + Hover Quick-Play -->
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0">
+                                        <Button x:Name="ArtistFavBtn"
+                                                Command="{Binding DataContext.ToggleFavoriteArtistCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}"
+                                                Cursor="Hand" Padding="4" BorderThickness="0" Background="Transparent"
+                                                ToolTip="Favorite artist folder"
+                                                VerticalAlignment="Center"
+                                                Visibility="Collapsed">
+                                            <TextBlock x:Name="FavHeartGlyph" FontSize="13.5" Text="♡"
+                                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                                       behaviors:HeartPopBehavior.IsEnabled="True"/>
+                                        </Button>
+
+                                        <Button x:Name="ArtistQuickPlayBtn"
+                                                Command="{Binding DataContext.PlayOverviewArtistQuickCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                CommandParameter="{Binding}"
+                                                Cursor="Hand" Padding="0" Margin="4,0,0,0"
+                                                BorderThickness="0" Background="Transparent"
+                                                ToolTip="Play artist top song"
+                                                Visibility="Collapsed">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border Width="28" Height="28" CornerRadius="14"
+                                                            Background="{DynamicResource Brush.Gold}">
+                                                        <TextBlock Text="▶" FontSize="9.5" Foreground="{DynamicResource Brush.OnGold}"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                                                    </Border>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                            <DataTemplate.Triggers>
+                                <Trigger SourceName="ArtistTileBd" Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="ArtistFavBtn" Property="Visibility" Value="Visible"/>
+                                    <Setter TargetName="ArtistQuickPlayBtn" Property="Visibility" Value="Visible"/>
+                                </Trigger>
+                                <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                                    <Setter TargetName="FavHeartGlyph" Property="Text" Value="♥"/>
+                                    <Setter TargetName="FavHeartGlyph" Property="Foreground" Value="{DynamicResource Brush.HeartRed}"/>
+                                    <Setter TargetName="ArtistFavBtn" Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Extension Bar to Expand/Collapse All Artists -->
+                <Button Command="{Binding ToggleAllArtistsCommand}"
+                        Visibility="{Binding ShowArtistExpandBar, Converter={StaticResource BoolToVis}}"
+                        Cursor="Hand" Margin="0,0,10,18" HorizontalContentAlignment="Stretch"
+                        Background="Transparent" BorderThickness="0" Padding="0">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="ExtBd" Height="30" CornerRadius="6"
+                                    Background="{DynamicResource Brush.BgElevated}"
+                                    BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1">
+                                <TextBlock Text="{Binding ArtistExpandToggleText}"
+                                           FontSize="11.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.TextMuted}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="ExtBd" Property="Background" Value="{DynamicResource Brush.BgHover}"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+
+                <!-- SEARCH RESULTS SONGS (visible when typing in top Search Bar on Overview) -->
+                <StackPanel Visibility="{Binding HasOverviewSearchQuery, Converter={StaticResource BoolToVis}}" Margin="0,6,0,12">
+                    <TextBlock Text="Songs" Style="{StaticResource Text.SectionHeader}" FontSize="17" FontWeight="Bold" Margin="0,0,0,10"/>
+                    <ItemsControl ItemsSource="{Binding OverviewSearchSongResults}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type models:OverviewTrackCard}">
+                                <Button Command="{Binding DataContext.PlayOverviewTrackCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}"
+                                        Cursor="Hand" Padding="0" BorderThickness="0" Background="Transparent"
+                                        HorizontalContentAlignment="Stretch" Margin="0,1">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="RowBd" CornerRadius="7" Padding="8,6" Background="Transparent">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Width="38" Height="38" CornerRadius="6" ClipToBounds="True" Margin="0,0,12,0"
+                                                            Background="{DynamicResource Brush.BgElevated}">
+                                                        <Image Source="{Binding Converter={StaticResource TrackCoverConverter}}"
+                                                               asset:TrackArtworkRefreshBehavior.Enable="True"
+                                                               Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource Brush.TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding Subtitle}" FontSize="11"
+                                                                   Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="2" Text="▶" FontSize="11" Foreground="{DynamicResource Brush.Gold}"
+                                                               VerticalAlignment="Center" Margin="10,0,4,0"/>
+                                                </Grid>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="RowBd" Property="Background" Value="{DynamicResource Brush.BgElevated}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <!-- FEED SHELVES (Top 10, Made For, Top Recommended, Other Music — hidden when Search or All Artists extended) -->
+                <StackPanel Visibility="{Binding ShowOverviewFeedShelves, Converter={StaticResource BoolToVis}}">
+                    <!-- BLOCK 2: Netflix-Style Top 10 Charts -->
+                    <DockPanel Margin="0,0,0,10">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Style="{StaticResource Button.Icon.Small}" Content="‹" FontSize="15"
+                                    Click="ScrollRankedLeft_OnClick" ToolTip="Scroll left"/>
+                            <Button Style="{StaticResource Button.Icon.Small}" Content="›" FontSize="15"
+                                    Click="ScrollRankedRight_OnClick" ToolTip="Scroll right" Margin="2,0,0,0"/>
+                        </StackPanel>
+                        <TextBlock Text="Top 10 in Charts"
+                                   Style="{StaticResource Text.SectionHeader}"
+                                   FontSize="19" FontWeight="Bold"
+                                   VerticalAlignment="Center"/>
+                    </DockPanel>
+
+                    <ScrollViewer x:Name="RankedScrollViewer"
+                                  HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                                  PreviewMouseWheel="HorizontalShelf_OnPreviewMouseWheel"
+                                  Margin="0,0,0,22">
+                        <ItemsControl ItemsSource="{Binding OverviewTopRankedTracks}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type models:OverviewRankedTrackCard}">
+                                    <Button Command="{Binding DataContext.PlayRankedTrackCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"
+                                            Cursor="Hand" Padding="0" BorderThickness="0" Background="Transparent"
+                                            Width="162" Margin="0,0,14,0" VerticalAlignment="Top">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <StackPanel Background="Transparent">
+                                                    <Grid Height="138" Margin="0,0,0,7" ClipToBounds="True">
+                                                        <Grid HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="0,0,0,-14"
+                                                              Panel.ZIndex="0" IsHitTestVisible="False">
+                                                            <TextBlock Text="{Binding RankText}" FontSize="82" FontWeight="Black" FontFamily="Segoe UI Black"
+                                                                       Foreground="#5E667A" Margin="-1.4,0,0,0"/>
+                                                            <TextBlock Text="{Binding RankText}" FontSize="82" FontWeight="Black" FontFamily="Segoe UI Black"
+                                                                       Foreground="#5E667A" Margin="1.4,0,0,0"/>
+                                                            <TextBlock Text="{Binding RankText}" FontSize="82" FontWeight="Black" FontFamily="Segoe UI Black"
+                                                                       Foreground="#5E667A" Margin="0,-1.4,0,0"/>
+                                                            <TextBlock Text="{Binding RankText}" FontSize="82" FontWeight="Black" FontFamily="Segoe UI Black"
+                                                                       Foreground="#5E667A" Margin="0,1.4,0,0"/>
+                                                            <TextBlock Text="{Binding RankText}" FontSize="82" FontWeight="Black" FontFamily="Segoe UI Black"
+                                                                       Foreground="{DynamicResource Brush.BgDeep}"/>
+                                                        </Grid>
+
+                                                        <Border x:Name="PosterBd" Width="114" Height="134"
+                                                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                                CornerRadius="6" ClipToBounds="True" Panel.ZIndex="1"
+                                                                Background="{DynamicResource Brush.BgElevated}">
+                                                            <Border.Effect>
+                                                                <DropShadowEffect Color="#000000" BlurRadius="14" ShadowDepth="4" Opacity="0.45"/>
+                                                            </Border.Effect>
+                                                            <Grid>
+                                                                <Image Source="{Binding Converter={StaticResource TrackCoverConverter}}"
+                                                                       asset:TrackArtworkRefreshBehavior.Enable="True"
+                                                                       Stretch="UniformToFill"
+                                                                       RenderOptions.BitmapScalingMode="HighQuality"/>
+
+                                                                <Border x:Name="RankPlayBtn"
+                                                                        Width="32" Height="32" CornerRadius="16"
+                                                                        Background="{DynamicResource Brush.Gold}"
+                                                                        HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                                        Margin="0,0,7,7" Opacity="0">
+                                                                    <TextBlock Text="▶" FontSize="10.5" Foreground="{DynamicResource Brush.OnGold}"
+                                                                               HorizontalAlignment="Center" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                                                                </Border>
+                                                            </Grid>
+                                                        </Border>
+                                                    </Grid>
+
+                                                    <StackPanel Margin="44,0,0,0">
+                                                        <TextBlock Text="{Binding Title}"
+                                                                   FontSize="12.5" FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource Brush.TextPrimary}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   ToolTip="{Binding FullTitle}"/>
+                                                        <TextBlock Text="{Binding Subtitle}"
+                                                                   FontSize="11"
+                                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   Margin="0,2,0,0"/>
+                                                    </StackPanel>
+                                                </StackPanel>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="RankPlayBtn" Property="Opacity" Value="1"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <!-- BLOCK 3: Made For {Nickname} -->
+                    <DockPanel Margin="0,0,0,10">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Style="{StaticResource Button.Icon.Small}" Content="‹" FontSize="15"
+                                    Click="ScrollMixesLeft_OnClick" ToolTip="Scroll left"/>
+                            <Button Style="{StaticResource Button.Icon.Small}" Content="›" FontSize="15"
+                                    Click="ScrollMixesRight_OnClick" ToolTip="Scroll right" Margin="2,0,8,0"/>
+                            <Button Command="{Binding OverviewShowAllRecommendedCommand}"
+                                    Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="4,2">
+                                <TextBlock Text="Show all" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.TextMuted}"/>
+                            </Button>
+                        </StackPanel>
+                        <TextBlock Text="{Binding OverviewMadeForHeading}"
+                                   Style="{StaticResource Text.SectionHeader}"
+                                   FontSize="19" FontWeight="Bold"
+                                   VerticalAlignment="Center"/>
+                    </DockPanel>
+
+                    <ScrollViewer x:Name="MixesScrollViewer"
+                                  HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                                  PreviewMouseWheel="HorizontalShelf_OnPreviewMouseWheel"
+                                  Margin="0,0,0,22">
+                        <ItemsControl ItemsSource="{Binding OverviewDailyMixes}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type models:OverviewMixCard}">
+                                    <Button Command="{Binding DataContext.PlayOverviewMixCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"
+                                            Cursor="Hand" Padding="0" BorderThickness="0" Background="Transparent"
+                                            Width="148" Margin="0,0,10,0" VerticalAlignment="Top">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="MixCardBd" Background="Transparent" CornerRadius="8" Padding="8,8,8,10">
+                                                    <StackPanel>
+                                                        <Grid Width="132" Height="132" Margin="0,0,0,9">
+                                                            <Border CornerRadius="6" ClipToBounds="True" Background="{DynamicResource Brush.BgElevated}">
+                                                                <Grid>
+                                                                    <Image Source="{Binding Converter={StaticResource TrackCoverConverter}}"
+                                                                           asset:TrackArtworkRefreshBehavior.Enable="True"
+                                                                           Stretch="UniformToFill"
+                                                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+
+                                                                    <Border VerticalAlignment="Bottom" Height="42" IsHitTestVisible="False">
+                                                                        <Border.Background>
+                                                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                                                <GradientStop Color="#00000000" Offset="0"/>
+                                                                                <GradientStop Color="#CC0B0D12" Offset="1"/>
+                                                                            </LinearGradientBrush>
+                                                                        </Border.Background>
+                                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom" Margin="9,0,9,8">
+                                                                            <Border Width="3" Height="13" CornerRadius="1.5"
+                                                                                    Background="{Binding AccentBrush}" Margin="0,0,7,0"/>
+                                                                            <TextBlock Text="{Binding MixNumberLabel}"
+                                                                                       FontSize="11.5" FontWeight="Bold"
+                                                                                       Foreground="#F3F1EC"/>
+                                                                        </StackPanel>
+                                                                    </Border>
+                                                                </Grid>
+                                                            </Border>
+
+                                                            <Border x:Name="MixPlayBadge"
+                                                                    Width="34" Height="34" CornerRadius="17"
+                                                                    Background="{DynamicResource Brush.Gold}"
+                                                                    HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                                                    Margin="0,0,8,8"
+                                                                    Opacity="0">
+                                                                <Border.Effect>
+                                                                    <DropShadowEffect Color="#000000" BlurRadius="14" ShadowDepth="4" Opacity="0.55"/>
+                                                                </Border.Effect>
+                                                                <TextBlock Text="▶" FontSize="11" Foreground="{DynamicResource Brush.OnGold}"
+                                                                           HorizontalAlignment="Center" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                                                            </Border>
+                                                        </Grid>
+
+                                                        <TextBlock Text="{Binding Title}"
+                                                                   FontSize="13" FontWeight="SemiBold"
+                                                                   Foreground="{DynamicResource Brush.TextPrimary}"
+                                                                   TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding Subtitle}"
+                                                                   FontSize="11" LineHeight="15"
+                                                                   Foreground="{DynamicResource Brush.TextMuted}"
+                                                                   TextWrapping="Wrap" MaxHeight="31"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   Margin="0,3,0,0"
+                                                                   ToolTip="{Binding Subtitle}"/>
+                                                    </StackPanel>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="MixCardBd" Property="Background" Value="{DynamicResource Brush.BgElevated}"/>
+                                                        <Setter TargetName="MixPlayBadge" Property="Opacity" Value="1"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <!-- BLOCK 4: Top Recommended Shelf -->
+                    <DockPanel Margin="0,0,0,10">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Style="{StaticResource Button.Icon.Small}" Content="‹" FontSize="15"
+                                    Click="ScrollRecommendedLeft_OnClick" ToolTip="Scroll left"/>
+                            <Button Style="{StaticResource Button.Icon.Small}" Content="›" FontSize="15"
+                                    Click="ScrollRecommendedRight_OnClick" ToolTip="Scroll right" Margin="2,0,8,0"/>
+                            <Button Command="{Binding OverviewShowAllRecommendedCommand}"
+                                    Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="4,2">
+                                <TextBlock Text="Show all" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.TextMuted}"/>
+                            </Button>
+                        </StackPanel>
+                        <TextBlock Text="Top Recommended"
+                                   Style="{StaticResource Text.SectionHeader}"
+                                   FontSize="19" FontWeight="Bold"
+                                   VerticalAlignment="Center"/>
+                    </DockPanel>
+
+                    <ScrollViewer x:Name="RecommendedScrollViewer"
+                                  HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                                  PreviewMouseWheel="HorizontalShelf_OnPreviewMouseWheel"
+                                  Margin="0,0,0,22">
+                        <ItemsControl ItemsSource="{Binding OverviewRecommendedTracks}"
+                                      ItemTemplate="{StaticResource OverviewSquareTrackCardTemplate}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <!-- BLOCK 5: Other Music Shelf -->
+                    <DockPanel Margin="0,0,0,10">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Style="{StaticResource Button.Icon.Small}" Content="‹" FontSize="15"
+                                    Click="ScrollMoreLeft_OnClick" ToolTip="Scroll left"/>
+                            <Button Style="{StaticResource Button.Icon.Small}" Content="›" FontSize="15"
+                                    Click="ScrollMoreRight_OnClick" ToolTip="Scroll right" Margin="2,0,8,0"/>
+                            <Button Command="{Binding OverviewShowAllMoreCommand}"
+                                    Cursor="Hand" Background="Transparent" BorderThickness="0" Padding="4,2">
+                                <TextBlock Text="Show all" FontSize="12" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.TextMuted}"/>
+                            </Button>
+                        </StackPanel>
+                        <TextBlock Text="Other Music"
+                                   Style="{StaticResource Text.SectionHeader}"
+                                   FontSize="19" FontWeight="Bold"
+                                   VerticalAlignment="Center"/>
+                    </DockPanel>
+
+                    <ScrollViewer x:Name="MoreMusicScrollViewer"
+                                  HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                                  PreviewMouseWheel="HorizontalShelf_OnPreviewMouseWheel"
+                                  Margin="0,0,0,8">
+                        <ItemsControl ItemsSource="{Binding OverviewMoreTracks}"
+                                      ItemTemplate="{StaticResource OverviewSquareTrackCardTemplate}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

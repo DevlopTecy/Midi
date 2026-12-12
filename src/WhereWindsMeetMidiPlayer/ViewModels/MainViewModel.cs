@@ -96,7 +96,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private HistoryItem? _activeHistoryItem;
     private int _nowPlayingNoteCount;
 
-    [ObservableProperty] private NavigationSection _selectedSection = NavigationSection.Catalogue;
+    [ObservableProperty] private NavigationSection _selectedSection = NavigationSection.Overview;
     [ObservableProperty] private string _librarySearchText = string.Empty;
     [ObservableProperty] private string _practiceLibrarySearchText = string.Empty;
     [ObservableProperty] private Song? _selectedLibrarySong;
@@ -122,7 +122,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public event Action<int>? RecommendationSlideDirection;
 
-    partial void OnHasNowPlayingChanged(bool value) => OnPropertyChanged(nameof(ShowNowPlayingRecommendations));
+    partial void OnHasNowPlayingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowNowPlayingRecommendations));
+        OnPropertyChanged(nameof(ShowDebraPlayerChrome));
+    }
     [ObservableProperty] private double _progress;
     [ObservableProperty] private string _currentTimeText = "0:00";
     [ObservableProperty] private string _totalTimeText = "0:00";
@@ -208,12 +212,31 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private string _catalogueSearchText = string.Empty;
     [ObservableProperty] private string? _catalogueStyleFilter;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDiscoverAmbianceActive))]
+    [NotifyPropertyChangedFor(nameof(IsDiscoverClassicActive))]
+    [NotifyPropertyChangedFor(nameof(IsDiscoverAnimeActive))]
+    [NotifyPropertyChangedFor(nameof(IsDiscoverCinematicActive))]
+    private string _activeDiscoverCategoryKey = string.Empty;
     [ObservableProperty] private CatalogueTrack? _selectedCatalogueTrack;
     [ObservableProperty] private string _catalogueStatsText = "0 tracks";
-    [ObservableProperty] private string _catalogueStatusText = "Connecting to Discord catalogue…";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowCatalogueFooterStatus))]
+    private string _catalogueStatusText = "Syncing studio catalogue…";
     [ObservableProperty] private string _historyStatsText = "0 plays";
 
-    [ObservableProperty] private bool _isCatalogueLoading;
+    public bool IsDiscoverAmbianceActive => string.Equals(ActiveDiscoverCategoryKey, "ambiance", StringComparison.OrdinalIgnoreCase);
+    public bool IsDiscoverClassicActive => string.Equals(ActiveDiscoverCategoryKey, "classic", StringComparison.OrdinalIgnoreCase);
+    public bool IsDiscoverAnimeActive => string.Equals(ActiveDiscoverCategoryKey, "anime", StringComparison.OrdinalIgnoreCase);
+    public bool IsDiscoverCinematicActive => string.Equals(ActiveDiscoverCategoryKey, "cinematic", StringComparison.OrdinalIgnoreCase);
+    public bool ShowCatalogueFooterStatus => IsCatalogueLoading
+        || (!string.IsNullOrWhiteSpace(CatalogueStatusText)
+            && !CatalogueStatusText.StartsWith("Loaded ", StringComparison.OrdinalIgnoreCase)
+            && !CatalogueStatusText.Equals("Ready.", StringComparison.OrdinalIgnoreCase));
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowCatalogueFooterStatus))]
+    private bool _isCatalogueLoading;
     [ObservableProperty] private bool _isPlaylistLoading;
     [ObservableProperty] private bool _isUpdateAvailable;
     [ObservableProperty] private string _appVersionLabel = AppReleaseInfo.CurrentVersionLabel;
@@ -271,6 +294,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool _suppressAutoSave;
     private CancellationTokenSource? _autoSaveDebounce;
     private DispatcherTimer? _autoAdvanceTimer;
+    private DispatcherTimer? _stoppedRecommendationTimer;
+    internal TimeSpan StoppedRecommendationDelay { get; set; } = TimeSpan.FromMinutes(1);
     private int _autoAdvanceTicksRemaining;
     private string? _gameStatusBeforeAutoAdvance;
     private List<int>? _shuffleOrder;
@@ -456,6 +481,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         ProfileAvatarSource = LoadProfileAvatarImage(s.ProfileAvatarPath);
     }
 
+    partial void OnProfileNicknameChanged(string value) => OnPropertyChanged(nameof(OverviewMadeForHeading));
+
     private static ImageSource? LoadProfileAvatarImage(string? path)
     {
         if (!string.IsNullOrWhiteSpace(path))
@@ -554,6 +581,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         get => SelectedSection switch
         {
+            NavigationSection.Overview => OverviewSearchText,
+            NavigationSection.Artist => ArtistSearchText,
             NavigationSection.Community => CommunitySearchText,
             NavigationSection.Library => LibrarySearchText,
             NavigationSection.Favorites => FavoritesSearchText,
@@ -563,6 +592,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             switch (SelectedSection)
             {
+                case NavigationSection.Overview:
+                    OverviewSearchText = value;
+                    break;
+                case NavigationSection.Artist:
+                    ArtistSearchText = value;
+                    break;
                 case NavigationSection.Community:
                     CommunitySearchText = value;
                     break;
@@ -654,14 +689,26 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         if (match is not null)
         {
-            CatalogueStyleFilter = string.Equals(CatalogueStyleFilter, match, StringComparison.OrdinalIgnoreCase)
-                ? AllStylesLabel
-                : match;
+            var turningOff = string.Equals(CatalogueStyleFilter, match, StringComparison.OrdinalIgnoreCase);
+            CatalogueStyleFilter = turningOff ? AllStylesLabel : match;
+            ActiveDiscoverCategoryKey = turningOff ? string.Empty : key.Trim().ToLowerInvariant();
         }
         else
         {
             CatalogueStyleFilter = AllStylesLabel;
+            ActiveDiscoverCategoryKey = string.Empty;
         }
+    }
+
+    [RelayCommand]
+    private async Task QueueCatalogueTrackAsync(CatalogueTrack? track)
+    {
+        if (track is null)
+            return;
+
+        var downloaded = await ResolveCatalogueTrackAsSongAsync(track);
+        if (downloaded is not null)
+            AddToQueueAt(downloaded);
     }
 
     public bool ShowMainPanels => SelectedSection is not NavigationSection.Settings
@@ -670,8 +717,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public bool ShowSettingsPanel => SelectedSection == NavigationSection.Settings;
     public bool ShowPracticePanel => SelectedSection == NavigationSection.Practice;
     public bool ShowMidiEditorPanel => SelectedSection == NavigationSection.MidiEditor;
-    public bool ShowDebraPlayerChrome => SelectedSection is not NavigationSection.Practice
-        and not NavigationSection.MidiEditor;
+    public bool ShowDebraPlayerChrome =>
+        SelectedSection is not NavigationSection.Practice and not NavigationSection.MidiEditor
+        && ((SelectedSection != NavigationSection.Overview && SelectedSection != NavigationSection.Artist) || HasNowPlaying);
+    public bool ShowOverviewPanel => SelectedSection == NavigationSection.Overview;
+    public bool ShowArtistPanel => SelectedSection == NavigationSection.Artist;
     public bool ShowLibraryPanel => SelectedSection == NavigationSection.Library;
     public bool ShowFavoritesPanel => SelectedSection == NavigationSection.Favorites;
     public bool ShowPlaylistPanel =>
@@ -935,6 +985,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             () => SeekRelativeSeconds(5),
             uiDispatcher);
 
+        NavItems.Add(new NavItemViewModel { Section = NavigationSection.Overview, Icon = "⊞" });
         NavItems.Add(new NavItemViewModel { Section = NavigationSection.Library, Icon = "📚" });
         NavItems.Add(new NavItemViewModel { Section = NavigationSection.Catalogue, Icon = "☁" });
         NavItems.Add(new NavItemViewModel { Section = NavigationSection.Community, Icon = "🌐" });
@@ -1079,6 +1130,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         SelectedNoteMappingMode = NoteMappingModes.FirstOrDefault(m =>
             m.Mode == _settings.Settings.DefaultNoteMappingMode)
             ?? NoteMappingModes.FirstOrDefault();
+        LoadFavoriteArtistsFromSettings();
         ApplyInputAndWindowSettings();
         ApplyUiLanguageFromSettings();
         ApplyUiThemeFromSettings();
@@ -1120,6 +1172,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         UpdateNavActive();
         RefreshLibraryStats();
         RefreshPlaylistStats();
+        EnsureCommunityLoaded();
+        RefreshOverviewShelves();
     }
 
     private bool _suppressLayoutChange;
@@ -1728,11 +1782,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowPracticePanel));
         OnPropertyChanged(nameof(ShowMidiEditorPanel));
         OnPropertyChanged(nameof(ShowLibraryPanel));
+        OnPropertyChanged(nameof(ShowOverviewPanel));
+        OnPropertyChanged(nameof(ShowArtistPanel));
         OnPropertyChanged(nameof(ShowHistoryPanel));
         OnPropertyChanged(nameof(ShowCataloguePanel));
         OnPropertyChanged(nameof(ShowCommunityPanel));
         OnPropertyChanged(nameof(ShowFavoritesPanel));
         OnPropertyChanged(nameof(ShowPlaylistPanel));
+        OnPropertyChanged(nameof(ShowDebraPlayerChrome));
         OnPropertyChanged(nameof(ActiveSearchText));
     }
 
@@ -1746,10 +1803,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnPracticeLibrarySearchTextChanged(string value) => _practiceLibraryViewSource.View.Refresh();
 
-    partial void OnCatalogueSearchTextChanged(string value) => ScheduleRefreshCatalogueView();
+    partial void OnCatalogueSearchTextChanged(string value)
+    {
+        ScheduleRefreshCatalogueView();
+        RefreshCatalogueMatchingArtists();
+    }
 
     partial void OnCatalogueStyleFilterChanged(string? value)
     {
+        if (IsAllStylesFilter(value))
+            ActiveDiscoverCategoryKey = string.Empty;
         ApplyCatalogueSort();
         ScheduleRefreshCatalogueView();
     }
@@ -2020,7 +2083,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
             : $"{visible.Count} {L.T(UiText.StatsSongs)} • {TimeFormat.FromMilliseconds(totalMs)}";
     }
 
-    partial void OnFavoritesSearchTextChanged(string value) => ScheduleRefreshFavoritesView();
+    partial void OnFavoritesSearchTextChanged(string value)
+    {
+        ScheduleRefreshFavoritesView();
+        RefreshFavoriteArtistsView();
+    }
 
     private void RebuildCataloguePathIndex() =>
         _catalogueByCachedPath = CatalogueIndexBuilder.BuildPathIndex(CatalogueTracks);
@@ -2753,6 +2820,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             if (lastAdded is not null)
                 SelectedLibrarySong = lastAdded;
             RefreshLibraryStats();
+            RefreshOverviewShelves();
         }
 
         return added;
@@ -2772,8 +2840,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
             }
         }
 
-        if (added > 0 && lastAdded is not null)
-            SelectedPracticeSong = lastAdded;
+        if (added > 0)
+        {
+            if (lastAdded is not null)
+                SelectedPracticeSong = lastAdded;
+            RefreshOverviewShelves();
+        }
 
         return added;
     }
@@ -2806,6 +2878,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 var songs = new List<Song>(imported.Count);
                 foreach (var song in imported)
                 {
+                    AssignArtistFromParentFolderIfMissing(song);
                     if (!LibrarySongs.Any(s => s.FilePath.Equals(song.FilePath, StringComparison.OrdinalIgnoreCase)))
                         LibrarySongs.Add(song);
 
@@ -2887,6 +2960,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 var songs = new List<Song>(imported.Count);
                 foreach (var song in imported)
                 {
+                    AssignArtistFromParentFolderIfMissing(song);
                     if (!LibrarySongs.Any(s => s.FilePath.Equals(song.FilePath, StringComparison.OrdinalIgnoreCase)))
                         LibrarySongs.Add(song);
 
@@ -2912,10 +2986,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return existing;
 
         AddSongToLibrary(path);
-        return LibrarySongs.FirstOrDefault(s =>
+        var added = LibrarySongs.FirstOrDefault(s =>
                    s.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase))
                ?? SelectedLibrarySong
                ?? throw new InvalidOperationException("Failed to import song.");
+        AssignArtistFromParentFolderIfMissing(added);
+        return added;
     }
 
     private static bool IsMidiFile(string path) =>
@@ -4175,6 +4251,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void StartPlaybackFromCurrentPosition()
     {
+        CancelStoppedRecommendationCooldown();
         // The engine resets its tempo multiplier on stop/load; the UI keeps the
         // saved per-song percent, so re-sync the engine with what is displayed.
         _playback.SetTempoMultiplier(PlaybackTempoPercent / 100.0);
@@ -4237,6 +4314,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         FinalizeHistory(PlaybackStatus.Stopped);
         IsPlaying = false;
         RefreshPlayPauseUi();
+        if (HasNowPlaying)
+            StartStoppedRecommendationCooldown();
     }
 
     [RelayCommand]
@@ -4349,6 +4428,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
                 _suppressPlaybackUi = true;
                 _songPreparedNotStarted = false;
+                CancelStoppedRecommendationCooldown();
                 _playback.Stop();
                 FinalizeHistory(PlaybackStatus.Stopped);
 
@@ -4563,6 +4643,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         SetActiveRecommendationAt(0, direction: 1);
         OnPropertyChanged(nameof(ShowNowPlayingRecommendations));
+        RefreshOverviewShelves();
     }
 
     private void SetActiveRecommendationAt(int index, int direction)
@@ -4584,49 +4665,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
         RecommendationSlideDirection?.Invoke(direction);
     }
 
-    private static (string SongName, string Artist) SplitTitleAndArtist(string displayTitle)
-    {
-        var sep = displayTitle.IndexOf(" - ", StringComparison.Ordinal);
-        if (sep > 0 && sep + 3 < displayTitle.Length)
-        {
-            var artist = displayTitle[..sep].Trim();
-            var songName = displayTitle[(sep + 3)..].Trim();
-            if (!string.IsNullOrEmpty(artist) && !string.IsNullOrEmpty(songName))
-                return (songName, artist);
-        }
-        return (displayTitle.Trim(), string.Empty);
-    }
+    private static (string SongName, string Artist) SplitTitleAndArtist(string displayTitle) =>
+        CatalogueTitleHelper.SplitArtistAndSong(displayTitle);
 
-    private static string FormatRecommendationStyle(string? rawStyle)
-    {
-        if (string.IsNullOrWhiteSpace(rawStyle))
-            return string.Empty;
-
-        var s = rawStyle.Trim();
-        var dlIdx = s.IndexOf("music-dl-", StringComparison.OrdinalIgnoreCase);
-        if (dlIdx >= 0)
-            s = s[(dlIdx + "music-dl-".Length)..];
-        else
-        {
-            var barIdx = s.IndexOf('|');
-            if (barIdx < 0)
-                barIdx = s.IndexOf('︱');
-            if (barIdx >= 0 && barIdx + 1 < s.Length)
-                s = s[(barIdx + 1)..];
-        }
-
-        s = s.Replace('-', ' ').Trim();
-        if (string.IsNullOrWhiteSpace(s))
-            return string.Empty;
-
-        if (s.Equals("ffxiv", StringComparison.OrdinalIgnoreCase)) return "FFXIV";
-        if (s.Equals("wwm", StringComparison.OrdinalIgnoreCase)) return "WWM";
-        if (s.Equals("kpop", StringComparison.OrdinalIgnoreCase)) return "K-Pop";
-        if (s.Equals("jpop", StringComparison.OrdinalIgnoreCase)) return "J-Pop";
-        if (s.Equals("ost", StringComparison.OrdinalIgnoreCase)) return "OST";
-
-        return System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(s.ToLowerInvariant());
-    }
+    private static string FormatRecommendationStyle(string? rawStyle) =>
+        CatalogueTitleHelper.FormatStyleLabel(rawStyle);
 
     [RelayCommand]
     private void NextRecommendation()
@@ -6547,10 +6590,56 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
 
         if (!AutoPlayEnabled)
+        {
+            StartStoppedRecommendationCooldown();
             return;
+        }
 
         ScheduleAutoAdvanceAfterSongEnd();
     }
+
+    private void StartStoppedRecommendationCooldown()
+    {
+        CancelStoppedRecommendationCooldown();
+        if (!HasNowPlaying || IsPlaying)
+            return;
+
+        _stoppedRecommendationTimer = new DispatcherTimer
+        {
+            Interval = StoppedRecommendationDelay
+        };
+        _stoppedRecommendationTimer.Tick += OnStoppedRecommendationTimerTick;
+        _stoppedRecommendationTimer.Start();
+    }
+
+    private void CancelStoppedRecommendationCooldown()
+    {
+        if (_stoppedRecommendationTimer is not null)
+        {
+            _stoppedRecommendationTimer.Stop();
+            _stoppedRecommendationTimer.Tick -= OnStoppedRecommendationTimerTick;
+            _stoppedRecommendationTimer = null;
+        }
+    }
+
+    private void OnStoppedRecommendationTimerTick(object? sender, EventArgs e)
+    {
+        CancelStoppedRecommendationCooldown();
+        if (IsPlaying || _playback.State == PlaybackState.Playing)
+            return;
+
+        _nowPlaying = null;
+        _nowPlayingCatalogueTrack = null;
+        _nowPlayingCommunitySong = null;
+        NowPlayingTitle = string.Empty;
+        NowPlayingSubtitle = string.Empty;
+        NowPlayingPath = string.Empty;
+        NowPlayingCatalogueTrackId = string.Empty;
+        HasNowPlaying = false;
+    }
+
+    public void SimulateStoppedCooldownElapsedForQa() =>
+        OnStoppedRecommendationTimerTick(this, EventArgs.Empty);
 
     private void FinalizeHistory(PlaybackStatus status)
     {
@@ -7075,17 +7164,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void RefreshNavLabels()
     {
-        if (NavItems.Count < 8)
-            return;
-
-        NavItems[0].Label = L.T(UiText.NavLibrary);
-        NavItems[1].Label = L.T(UiText.NavCatalogue);
-        NavItems[2].Label = L.T(UiText.NavCommunity);
-        NavItems[3].Label = L.T(UiText.NavPractice);
-        NavItems[4].Label = L.T(UiText.NavMidiEditor);
-        NavItems[5].Label = L.T(UiText.NavFavorites);
-        NavItems[6].Label = L.T(UiText.NavHistory);
-        NavItems[7].Label = L.T(UiText.NavSettings);
+        foreach (var item in NavItems)
+        {
+            item.Label = item.Section switch
+            {
+                NavigationSection.Overview => L.T(UiText.NavOverview),
+                NavigationSection.Library => L.T(UiText.NavLibrary),
+                NavigationSection.Catalogue => L.T(UiText.NavCatalogue),
+                NavigationSection.Community => L.T(UiText.NavCommunity),
+                NavigationSection.Practice => L.T(UiText.NavPractice),
+                NavigationSection.MidiEditor => L.T(UiText.NavMidiEditor),
+                NavigationSection.Favorites => L.T(UiText.NavFavorites),
+                NavigationSection.History => L.T(UiText.NavHistory),
+                NavigationSection.Settings => L.T(UiText.NavSettings),
+                _ => item.Label
+            };
+        }
     }
 
     private void NotifyTrashCommandsCanExecute()
@@ -7711,8 +7805,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
             RequestPracticeTour();
         }
 
-        if (value == NavigationSection.Community)
+        if (value == NavigationSection.Community || value == NavigationSection.Overview)
             EnsureCommunityLoaded();
+
+        if (value == NavigationSection.Overview)
+        {
+            OnPropertyChanged(nameof(OverviewGreetingText));
+            if (OverviewDailyMixes.Count == 0)
+                RefreshOverviewShelves();
+        }
 
         if (_activePlaybackList != ActivePlaybackList.Playlist)
         {
@@ -7732,6 +7833,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowSettingsPanel));
         OnPropertyChanged(nameof(ShowPracticePanel));
         OnPropertyChanged(nameof(ShowMidiEditorPanel));
+        OnPropertyChanged(nameof(ShowOverviewPanel));
+        OnPropertyChanged(nameof(ShowArtistPanel));
         OnPropertyChanged(nameof(ShowLibraryPanel));
         OnPropertyChanged(nameof(ShowHistoryPanel));
         OnPropertyChanged(nameof(ShowCataloguePanel));

@@ -534,5 +534,7 @@
   "Help_S17_P1": "Piano Academy — guided lessons and exercises with a step-by-step guide; your progress is saved locally.",
   "Help_S17_P2": "Live MIDI — plug a MIDI keyboard (Settings → Live MIDI) to play straight into the game, or practice with the built-in piano sound.",
   "NoteMapping_PhraseFold": "Phrase Fold (melody)",
-  "NoteMapping_PhraseFoldHint": "Out-of-range passages shift by whole octaves as phrases — the melody keeps its shape instead of single notes folding against their neighbors."
+  "NoteMapping_PhraseFoldHint": "Out-of-range passages shift by whole octaves as phrases — the melody keeps its shape instead of single notes folding against their neighbors.",
+  "Nav_Overview": "Overview",
+  "Section_Overview": "Overview"
 }

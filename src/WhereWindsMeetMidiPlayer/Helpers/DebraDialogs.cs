@@ -23,6 +23,24 @@ public static class DebraDialogs
     public static bool Confirm(string title, string message, string confirmLabel = "Yes", string cancelLabel = "Cancel", bool danger = false) =>
         OnUi(() => ShowChoice(title, message, confirmLabel, cancelLabel) == true);
 
+    public static string? PromptText(string title, string message, string? initialValue = null, string confirmLabel = "Save", string cancelLabel = "Cancel") =>
+        OnUi(() =>
+        {
+            var box = new TextBox
+            {
+                Text = initialValue ?? string.Empty,
+                FontSize = 13,
+                Padding = new Thickness(10, 6, 10, 6),
+                Margin = new Thickness(0, 0, 0, 4),
+                MinWidth = 300
+            };
+            box.SelectAll();
+            var body = BuildBody(title, message, box);
+            return ShowWindow(title, body, confirmLabel, cancelLabel) == true
+                ? box.Text?.Trim()
+                : null;
+        });
+
     public static bool ConfirmWithDontRemind(
         string title,
         string message,

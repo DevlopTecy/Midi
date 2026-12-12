@@ -161,4 +161,24 @@
     <SolidColorBrush x:Key="Brush.KeybindNoteCircle" Color="#F2F0EB"/>
     <SolidColorBrush x:Key="Brush.KeybindKeySlot" Color="#F4F3EF"/>
 
+    <!-- Adaptive Light-Theme Hero, Sticker & Heart Brushes -->
+    <SolidColorBrush x:Key="Brush.HeartRed" Color="#E53935"/>
+    <LinearGradientBrush x:Key="Brush.HeroRecScrim" StartPoint="0,0.5" EndPoint="1,0.5">
+        <GradientStop Color="#E8FAF8F5" Offset="0"/>
+        <GradientStop Color="#CCF3EDF2" Offset="0.48"/>
+        <GradientStop Color="#EBFAF8F5" Offset="1"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="Brush.HeroDotIdle" Color="#341D2026"/>
+    <SolidColorBrush x:Key="Brush.HeroDotHover" Color="#681D2026"/>
+    <SolidColorBrush x:Key="Brush.HeroStickerLine" Color="#201D2026"/>
+    <SolidColorBrush x:Key="Brush.HeroStickerAccent" Color="#559E3D5A"/>
+    <SolidColorBrush x:Key="Brush.HeroStickerAccentSoft" Color="#229E3D5A"/>
+    <SolidColorBrush x:Key="Brush.HeroStickerInk" Color="#361D2026"/>
+    <SolidColorBrush x:Key="Brush.HeroStickerBadgeFill" Color="#0E1D2026"/>
+    <SolidColorBrush x:Key="Brush.HeroStickerBadgeBorder" Color="#261D2026"/>
+    <SolidColorBrush x:Key="Brush.HeroStickerBadgeText" Color="#741D2026"/>
+    <SolidColorBrush x:Key="Brush.HeroVinylStroke" Color="#241D2026"/>
+    <SolidColorBrush x:Key="Brush.FavoriteHeartOverlayBg" Color="#D8FFFFFF"/>
+    <SolidColorBrush x:Key="Brush.OverviewWashTop" Color="#109E3D5A"/>
+
 </ResourceDictionary>

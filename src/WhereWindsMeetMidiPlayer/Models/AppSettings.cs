@@ -206,4 +206,7 @@ public sealed class AppSettings
 
     /// <summary>Custom file path or bundled relative asset path for the profile avatar.</summary>
     public string? ProfileAvatarPath { get; set; }
+
+    /// <summary>Normalized artist names favorited by the user from Overview or Artist pages.</summary>
+    public List<string> FavoriteArtistNames { get; set; } = [];
 }

@@ -2,6 +2,7 @@ namespace WhereWindsMeetMidiPlayer.Localization;
 
 public static class UiText
 {
+    public const string NavOverview = "Nav_Overview";
     public const string NavLibrary = "Nav_Library";
     public const string NavCatalogue = "Nav_Catalogue";
     public const string NavCommunity = "Nav_Community";
@@ -11,6 +12,7 @@ public static class UiText
     public const string NavFavorites = "Nav_Favorites";
     public const string NavHistory = "Nav_History";
     public const string NavSettings = "Nav_Settings";
+    public const string SectionOverview = "Section_Overview";
     public const string SectionSettings = "Section_Settings";
     public const string SectionLibrary = "Section_Library";
     public const string SectionHistory = "Section_History";

@@ -137,6 +137,32 @@ public static class TrackArtworkResolver
                 title = h.SongTitle;
                 hint = null;
                 return !string.IsNullOrWhiteSpace(title);
+            case OverviewTrackCard oc:
+                if (oc.CatalogueTrack is not null)
+                    return TryResolveLookupTitle(oc.CatalogueTrack, out title, out hint);
+                if (oc.CommunitySong is not null)
+                    return TryResolveLookupTitle(oc.CommunitySong, out title, out hint);
+                if (oc.LibrarySong is not null)
+                    return TryResolveLookupTitle(oc.LibrarySong, out title, out hint);
+                title = oc.FullTitle;
+                hint = oc.Subtitle;
+                return !string.IsNullOrWhiteSpace(title);
+            case OverviewMixCard mix:
+                title = mix.LeadTrackTitle;
+                hint = mix.StyleTag;
+                return !string.IsNullOrWhiteSpace(title);
+            case OverviewArtistCard artist:
+                title = artist.LeadTrackTitle;
+                hint = artist.PrimaryStyle;
+                return !string.IsNullOrWhiteSpace(title);
+            case OverviewRankedTrackCard ranked:
+                return TryResolveLookupTitle(ranked.Track, out title, out hint);
+            case ArtistTrackRow row:
+                return TryResolveLookupTitle(row.Card, out title, out hint);
+            case ViewModels.RecommendedTrackItem rec:
+                title = rec.FullTitle;
+                hint = rec.StyleLabel;
+                return !string.IsNullOrWhiteSpace(title);
             default:
                 title = string.Empty;
                 hint = null;
@@ -150,6 +176,12 @@ public static class TrackArtworkResolver
         CommunitySong cs => ResolveRelativePath(cs.DisplayTitle, $"{cs.Genre} {cs.SourceWork} {cs.Artist}", cs.Creator),
         Song s => ResolveRelativePath(s.DisplayTitle, s.DetectedKey, s.FilePath),
         HistoryItem h => ResolveRelativePath(h.SongTitle, h.FilePath, string.Empty),
+        OverviewTrackCard oc => ResolveRelativePath(oc.FullTitle, oc.Subtitle, oc.BadgeText),
+        OverviewMixCard mix => ResolveRelativePath(mix.LeadTrackTitle, mix.StyleTag, mix.Title),
+        OverviewArtistCard artist => ResolveRelativePath(artist.LeadTrackTitle, artist.PrimaryStyle, artist.ArtistName),
+        OverviewRankedTrackCard ranked => ResolveRelativePath(ranked.FullTitle, ranked.Subtitle, ranked.RankBadge),
+        ArtistTrackRow row => ResolveRelativePath(row.FullTitle, row.Subtitle, row.SourceTag),
+        ViewModels.RecommendedTrackItem rec => ResolveRelativePath(rec.FullTitle, rec.StyleLabel, string.Empty),
         SavedPlaylistEntry pe => ResolveRelativePath(pe.Name, "playlist", pe.FilePath),
         string text => ResolveRelativePath(text, string.Empty, string.Empty),
         _ => "Toya/toya-cover-studio.png"

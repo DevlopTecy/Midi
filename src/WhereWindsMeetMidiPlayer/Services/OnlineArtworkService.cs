@@ -757,7 +757,7 @@ public sealed partial class OnlineArtworkService
         List<string> ArtistTokens,
         List<string> SongTokens);
 
-    [GeneratedRegex(@"^(name|song|title)\s*:\s*", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
+    [GeneratedRegex(@"^(name|song|title|artist|by|chris|debrayume)\s*:?\s+", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
     private static partial Regex LeadingLabelRegex();
 
     [GeneratedRegex(@"\.(mid|midi)$", RegexOptions.IgnoreCase | RegexOptions.Compiled)]
