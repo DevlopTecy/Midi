@@ -19,6 +19,10 @@
         ResizeMode="CanResize"
         AllowsTransparency="True"
         Background="Transparent"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        RenderOptions.BitmapScalingMode="HighQuality"
+        TextOptions.TextRenderingMode="ClearType"
         AllowDrop="True"
         Closing="Window_OnClosing"
         PreviewDragOver="Window_PreviewDragOver"
@@ -530,17 +534,15 @@
                                 Command="{Binding ShowHelpCommand}" ToolTip="{Binding Ui.HelpTooltip}"
                                 FontWeight="SemiBold" FontSize="13" Margin="0,0,8,0"/>
 
-                        <!-- Game Profile Avatar Pill (WWM / FFXIV — single clean capsule, no double border) -->
+                        <!-- Game Profile Selector (WWM / FFXIV — crisp rounded square frame, synced to SelectedGameProfile) -->
                         <Border Background="{DynamicResource Brush.HeaderChipBackground}"
                                 BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
-                                CornerRadius="16" Height="32" Padding="5,0,3,0" VerticalAlignment="Center"
+                                CornerRadius="7" Height="32" Padding="5,0,4,0" VerticalAlignment="Center"
                                 ToolTip="{Binding SelectedGameDisplayName}">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <Border Width="22" Height="22" CornerRadius="11" ClipToBounds="True" Margin="0,0,2,0">
-                                    <Border.Clip>
-                                        <EllipseGeometry Center="11,11" RadiusX="11" RadiusY="11"/>
-                                    </Border.Clip>
-                                    <Image x:Name="HeaderLogoImage" Source="{asset:LocalAsset Toya/toya-cover-wwm.png}" Stretch="UniformToFill"
+                                <Border Width="22" Height="22" CornerRadius="5" ClipToBounds="True" Margin="0,0,4,0"
+                                        Background="{DynamicResource Brush.BgElevated}">
+                                    <Image x:Name="HeaderLogoImage" Source="{Binding SelectedGameLogoImage}" Stretch="UniformToFill"
                                            RenderOptions.BitmapScalingMode="HighQuality"/>
                                 </Border>
                                 <controls:DebraFastDropdown Width="72" MinHeight="28" Height="28" ShowBorder="False"
@@ -2235,12 +2237,14 @@
                                                                     <Button Command="{Binding DataContext.ToggleFavoriteArtistCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                                             CommandParameter="{Binding}"
                                                                             Cursor="Hand" Padding="0" BorderThickness="0" Background="Transparent"
-                                                                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,6,0"
+                                                                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,5,5,0"
                                                                             ToolTip="Remove artist from favorites">
                                                                         <Button.Template>
                                                                             <ControlTemplate TargetType="Button">
-                                                                                <Border Width="26" Height="26" CornerRadius="13" Background="{DynamicResource Brush.FavoriteHeartOverlayBg}">
-                                                                                    <TextBlock Text="♥" FontSize="12.5" Foreground="{DynamicResource Brush.HeartRed}"
+                                                                                <Border Width="18" Height="18" CornerRadius="9"
+                                                                                        Background="{DynamicResource Brush.FavoriteHeartOverlayBg}"
+                                                                                        Opacity="0.88">
+                                                                                    <TextBlock Text="♥" FontSize="10.5" Foreground="{DynamicResource Brush.HeartRed}"
                                                                                                behaviors:HeartPopBehavior.IsEnabled="True"
                                                                                                HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                                                                 </Border>
@@ -2427,18 +2431,33 @@
                                     </StackPanel>
                                 </DockPanel>
 
-                                <!-- Clean Queue Controls Bar (visible when Queue tab selected) -->
-                                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10"
-                                           behaviors:SmoothTransitionBehavior.IsEnabled="True" behaviors:SmoothTransitionBehavior.SlideDistance="6"
-                                           Visibility="{Binding IsRightQueueTab, Converter={StaticResource BoolToVis}}">
-                                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <!-- Clean Queue Controls Bar (2 balanced rows so "Up Next" never clips) -->
+                                <StackPanel DockPanel.Dock="Top" Margin="0,0,0,10"
+                                            behaviors:SmoothTransitionBehavior.IsEnabled="True" behaviors:SmoothTransitionBehavior.SlideDistance="6"
+                                            Visibility="{Binding IsRightQueueTab, Converter={StaticResource BoolToVis}}">
+                                    <DockPanel Margin="0,0,0,8">
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Content="▲" Style="{StaticResource Button.Icon}" Width="26" Height="26" FontSize="10"
+                                                    Command="{Binding MoveQueueSongUpCommand}" Margin="0,0,2,0"
+                                                    ToolTip="{Binding Ui.PlaylistMoveUp}"/>
+                                            <Button Content="▼" Style="{StaticResource Button.Icon}" Width="26" Height="26" FontSize="10"
+                                                    Command="{Binding MoveQueueSongDownCommand}" Margin="0,0,2,0"
+                                                    ToolTip="{Binding Ui.PlaylistMoveDown}"/>
+                                            <controls:SongTrashBin Width="26" Height="26"
+                                                                   Command="{Binding RemoveFromQueueCommand}"
+                                                                   CommandParameter="{Binding SelectedQueueSong}"/>
+                                        </StackPanel>
+                                        <TextBlock Text="Up Next" FontSize="12.5" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center"/>
+                                    </DockPanel>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                         <Button Content="{Binding Ui.PlaylistAdd}" Style="{StaticResource Button.Ghost}"
                                                 Command="{Binding AddToQueueCommand}"
-                                                Margin="0,0,4,0" Padding="9,0" Height="28" MinHeight="28" FontSize="11"
+                                                Margin="0,0,6,0" Padding="10,0" Height="28" MinHeight="28" FontSize="11"
                                                 ToolTip="Add selected or MIDI file to queue"/>
-                                        <Grid Margin="0,0,4,0">
+                                        <Grid>
                                             <ToggleButton x:Name="QueuePlaylistBtn"
-                                                          Style="{StaticResource Toggle.DebraPill}" Height="28" Padding="8,0"
+                                                          Style="{StaticResource Toggle.DebraPill}" Height="28" Padding="9,0"
                                                           IsChecked="{Binding IsQueuePlaylistMenuOpen, Mode=TwoWay}"
                                                           ToolTip="Queue a Playlist, Favorites, or Clear Queue">
                                                 <TextBlock Text="+ Playlist ▾" FontSize="10.5" FontWeight="SemiBold"/>
@@ -2478,19 +2497,8 @@
                                                 </Border>
                                             </Popup>
                                         </Grid>
-                                        <Button Content="▲" Style="{StaticResource Button.Icon}" Width="26" Height="28" FontSize="10"
-                                                Command="{Binding MoveQueueSongUpCommand}" Margin="0,0,2,0"
-                                                ToolTip="{Binding Ui.PlaylistMoveUp}"/>
-                                        <Button Content="▼" Style="{StaticResource Button.Icon}" Width="26" Height="28" FontSize="10"
-                                                Command="{Binding MoveQueueSongDownCommand}" Margin="0,0,4,0"
-                                                ToolTip="{Binding Ui.PlaylistMoveDown}"/>
-                                        <controls:SongTrashBin Width="26" Height="28"
-                                                               Command="{Binding RemoveFromQueueCommand}"
-                                                               CommandParameter="{Binding SelectedQueueSong}"/>
                                     </StackPanel>
-                                    <TextBlock Text="Up Next" FontSize="12" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center"/>
-                                </DockPanel>
+                                </StackPanel>
 
                                 <!-- Playlist Manager Controls (Spotify-Clean 2-Row Compact Layout) -->
                                 <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12"
@@ -2801,15 +2809,17 @@
                 <Border Background="#B307080B"
                         behaviors:SmoothTransitionBehavior.IsEnabled="True"
                         behaviors:SmoothTransitionBehavior.SlideDistance="0"/>
-                <Border Width="560" VerticalAlignment="Center" HorizontalAlignment="Center"
-                        behaviors:SmoothTransitionBehavior.IsModal="True"
-                        Background="{DynamicResource Brush.BgPanel}"
-                        BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
-                        CornerRadius="16" Padding="28,24" ClipToBounds="True">
-                    <Border.Effect>
-                        <DropShadowEffect Color="#000000" BlurRadius="36" ShadowDepth="10" Opacity="0.65"/>
-                    </Border.Effect>
-                    <Grid>
+                <Grid Width="560" VerticalAlignment="Center" HorizontalAlignment="Center"
+                      behaviors:SmoothTransitionBehavior.IsModal="True">
+                    <Border Background="{DynamicResource Brush.BgPanel}" CornerRadius="16" IsHitTestVisible="False">
+                        <Border.Effect>
+                            <DropShadowEffect Color="#000000" BlurRadius="36" ShadowDepth="10" Opacity="0.65"/>
+                        </Border.Effect>
+                    </Border>
+                    <Border Background="{DynamicResource Brush.BgPanel}"
+                            BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                            CornerRadius="16" Padding="28,24" ClipToBounds="True">
+                        <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
@@ -2950,7 +2960,8 @@
                                     Command="{Binding SaveProfileCommand}"/>
                         </StackPanel>
                     </Grid>
-                </Border>
+                    </Border>
+                </Grid>
             </Grid>
 
             <controls:TourGuideOverlay x:Name="TourGuide" Grid.ColumnSpan="2"

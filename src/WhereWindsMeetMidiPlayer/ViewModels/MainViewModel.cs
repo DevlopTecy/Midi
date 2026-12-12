@@ -1186,6 +1186,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public string SelectedGameDisplayName => SelectedGameProfile?.DisplayName ?? GameProfiles.WhereWindsMeet.DisplayName;
 
+    public ImageSource SelectedGameLogoImage => AssetImage.LoadOrPlaceholder(
+        SelectedGameProfile == GameProfiles.FinalFantasyXiv
+            ? "Toya/toya-cover-ffxiv.png"
+            : "Toya/toya-cover-wwm.png");
+
     public string WindowTitleText => $"Debra MIDI Studio — {SelectedGameDisplayName}";
 
     private void ApplyGameProfileFromSettings()
@@ -1295,6 +1300,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private void NotifyGameProfileLabels()
     {
         OnPropertyChanged(nameof(SelectedGameDisplayName));
+        OnPropertyChanged(nameof(SelectedGameLogoImage));
         OnPropertyChanged(nameof(WindowTitleText));
     }
 
@@ -7952,6 +7958,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _uiTimer.Stop();
+        _stoppedRecommendationTimer?.Stop();
         _globalHotkey.Dispose();
         _liveMidi.Dispose();
         _practiceSession.Dispose();

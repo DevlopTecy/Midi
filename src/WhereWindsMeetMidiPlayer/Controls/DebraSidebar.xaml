@@ -80,11 +80,14 @@
 
     <Border Background="{DynamicResource Brush.Sidebar}">
         <DockPanel LastChildFill="True" Margin="16,18,16,16">
-            <!-- Top Brand: User Custom Transparent DEBRA Wordmark Logo -->
+            <!-- Top Brand: Theme-Adaptive Transparent DEBRA Wordmark Logo -->
             <Border DockPanel.Dock="Top" Margin="0,0,0,14" HorizontalAlignment="Center" Background="Transparent">
-                <Image Source="{asset:LocalAsset Toya/debra-wordmark-logo.png}"
-                       Height="46" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"
-                       RenderOptions.BitmapScalingMode="HighQuality"/>
+                <Rectangle Width="136" Height="46" Fill="{DynamicResource Brush.TextPrimary}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Rectangle.OpacityMask>
+                        <ImageBrush ImageSource="{asset:LocalAsset Toya/debra-wordmark-logo.png}" Stretch="Uniform"/>
+                    </Rectangle.OpacityMask>
+                </Rectangle>
             </Border>
 
             <!-- Primary Navigation Stack -->

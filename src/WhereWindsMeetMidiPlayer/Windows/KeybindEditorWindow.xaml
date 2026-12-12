@@ -9,6 +9,9 @@
         Background="Transparent"
         AllowsTransparency="True"
         WindowStyle="None"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        RenderOptions.BitmapScalingMode="HighQuality"
         ResizeMode="CanResizeWithGrip"
         PreviewKeyDown="Window_OnPreviewKeyDown">
     <Border x:Name="RootBorder" CornerRadius="14" BorderThickness="1"

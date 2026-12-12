@@ -27,7 +27,6 @@ public partial class DebraPlayerChrome : UserControl
         Unloaded += OnUnloaded;
         IsVisibleChanged += (_, _) => SyncCarouselTimer();
         DataContextChanged += OnDataContextChanged;
-        ThemeService.ThemeChanged += OnThemeChanged;
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -70,6 +69,8 @@ public partial class DebraPlayerChrome : UserControl
 
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
+        ThemeService.ThemeChanged -= OnThemeChanged;
+        ThemeService.ThemeChanged += OnThemeChanged;
         OnlineArtworkService.Instance.ArtworkReady -= OnArtworkReady;
         OnlineArtworkService.Instance.ArtworkReady += OnArtworkReady;
         ApplyThemeArt();
@@ -78,6 +79,7 @@ public partial class DebraPlayerChrome : UserControl
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        ThemeService.ThemeChanged -= OnThemeChanged;
         OnlineArtworkService.Instance.ArtworkReady -= OnArtworkReady;
         _carouselTimer.Stop();
     }

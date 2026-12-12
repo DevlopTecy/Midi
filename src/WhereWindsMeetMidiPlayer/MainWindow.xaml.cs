@@ -56,7 +56,9 @@ public partial class MainWindow : Window
         try
         {
             var uri = new Uri("pack://application:,,,/toya-app-icon.ico", UriKind.Absolute);
-            Icon = BitmapFrame.Create(uri, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            var decoder = new IconBitmapDecoder(uri, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
+            Icon = decoder.Frames.OrderByDescending(f => f.PixelWidth).FirstOrDefault()
+                   ?? BitmapFrame.Create(uri, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
         }
         catch
         {
@@ -69,11 +71,10 @@ public partial class MainWindow : Window
         try
         {
             Background = Brushes.Transparent;
-            HeaderLogoImage.Source = AssetImage.LoadOrPlaceholder(ThemeService.GetHeaderLogoFile());
         }
         catch
         {
-            // ignore missing assets during design-time
+            // ignore during design-time
         }
     }
 
@@ -223,6 +224,7 @@ public partial class MainWindow : Window
 
     private void Window_OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
+        ThemeService.ThemeChanged -= OnThemeChanged;
         if (_viewModel is null)
             return;
 
@@ -1057,32 +1059,39 @@ public partial class MainWindow : Window
     {
         SetPlaylistDropHighlight(false);
 
-        if (FileDropHelper.ShouldShowFileDropCursor(e.Data))
+        try
         {
-            if (HandleExternalFileDrop(e, ExternalFileDropTarget.Playlist))
-                e.Handled = true;
-            return;
+            if (FileDropHelper.ShouldShowFileDropCursor(e.Data))
+            {
+                if (HandleExternalFileDrop(e, ExternalFileDropTarget.Playlist))
+                    e.Handled = true;
+                return;
+            }
+
+            e.Handled = true;
+
+            if (sender is not ListBox listBox)
+                return;
+
+            var insertIndex = GetPlaylistInsertIndex(listBox, e);
+
+            if (e.Data.GetDataPresent(DebraDialogs.CatalogueTrackDragFormat)
+                && e.Data.GetData(DebraDialogs.CatalogueTrackDragFormat) is CatalogueTrack catalogueTrack)
+            {
+                await Vm.AddCatalogueTrackToPlaylistAtAsync(catalogueTrack, insertIndex);
+                return;
+            }
+
+            if (!e.Data.GetDataPresent(DebraDialogs.SongDragFormat)
+                || e.Data.GetData(DebraDialogs.SongDragFormat) is not Song song)
+                return;
+
+            Vm.AddToPlaylistAt(song, insertIndex);
         }
-
-        e.Handled = true;
-
-        if (sender is not ListBox listBox)
-            return;
-
-        var insertIndex = GetPlaylistInsertIndex(listBox, e);
-
-        if (e.Data.GetDataPresent(DebraDialogs.CatalogueTrackDragFormat)
-            && e.Data.GetData(DebraDialogs.CatalogueTrackDragFormat) is CatalogueTrack catalogueTrack)
+        catch (Exception ex)
         {
-            await Vm.AddCatalogueTrackToPlaylistAtAsync(catalogueTrack, insertIndex);
-            return;
+            AppPaths.WriteDiagnosticLog("playlist-drop", ex);
         }
-
-        if (!e.Data.GetDataPresent(DebraDialogs.SongDragFormat)
-            || e.Data.GetData(DebraDialogs.SongDragFormat) is not Song song)
-            return;
-
-        Vm.AddToPlaylistAt(song, insertIndex);
     }
 
     private static int GetPlaylistInsertIndex(ListBox listBox, DragEventArgs e)

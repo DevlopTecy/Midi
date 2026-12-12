@@ -279,8 +279,16 @@ public sealed partial class MidiSequencerViewModel : ObservableObject, IDisposab
 
     partial void OnAppImportSearchChanged(string value) => RefreshAppImportSongs();
 
-    partial void OnMasterVolumeChanged(double value) =>
+    partial void OnMasterVolumeChanged(double value)
+    {
+        var clamped = Math.Clamp(value, 0, 150);
+        if (Math.Abs(clamped - value) > 0.01)
+        {
+            MasterVolume = clamped;
+            return;
+        }
         SyncMasterVolumeToEngine();
+    }
 
     public void SyncMasterVolumeToEngine() =>
         _playback.SetMasterVolume((float)(Math.Clamp(MasterVolume, 0, 150) / 100.0));
@@ -1170,6 +1178,21 @@ public sealed partial class MidiSequencerViewModel : ObservableObject, IDisposab
 
     public bool TryHandleKeyDown(Key key, ModifierKeys modifiers, bool isRepeat)
     {
+        if (key == Key.Escape)
+        {
+            if (IsExportModalOpen) { IsExportModalOpen = false; return true; }
+            if (IsAppImportModalOpen) { IsAppImportModalOpen = false; return true; }
+            if (IsShortcutsModalOpen) { IsShortcutsModalOpen = false; return true; }
+            if (IsMixerOpen) { IsMixerOpen = false; return true; }
+            if (IsInstrumentDropdownOpen) { IsInstrumentDropdownOpen = false; return true; }
+            if (IsMoreToolsOpen) { IsMoreToolsOpen = false; return true; }
+            if (HasSelection) { ClearSelection(); return true; }
+            return false;
+        }
+
+        if (IsExportModalOpen || IsAppImportModalOpen || IsShortcutsModalOpen)
+            return false;
+
         if (modifiers.HasFlag(ModifierKeys.Control))
         {
             switch (key)
@@ -1205,18 +1228,6 @@ public sealed partial class MidiSequencerViewModel : ObservableObject, IDisposab
                     TransposeNotes("-12");
                     return true;
             }
-            return false;
-        }
-
-        if (key == Key.Escape)
-        {
-            if (IsExportModalOpen) { IsExportModalOpen = false; return true; }
-            if (IsAppImportModalOpen) { IsAppImportModalOpen = false; return true; }
-            if (IsShortcutsModalOpen) { IsShortcutsModalOpen = false; return true; }
-            if (IsMixerOpen) { IsMixerOpen = false; return true; }
-            if (IsInstrumentDropdownOpen) { IsInstrumentDropdownOpen = false; return true; }
-            if (IsMoreToolsOpen) { IsMoreToolsOpen = false; return true; }
-            if (HasSelection) { ClearSelection(); return true; }
             return false;
         }
 

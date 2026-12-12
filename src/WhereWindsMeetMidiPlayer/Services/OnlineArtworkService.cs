@@ -649,7 +649,7 @@ public sealed partial class OnlineArtworkService
     private static string UpgradeArtworkResolution(string artworkUrl)
     {
         if (artworkUrl.Contains("100x100bb", StringComparison.OrdinalIgnoreCase))
-            return artworkUrl.Replace("100x100bb", "300x300bb", StringComparison.OrdinalIgnoreCase);
+            return artworkUrl.Replace("100x100bb", "600x600bb", StringComparison.OrdinalIgnoreCase);
         return artworkUrl;
     }
 
@@ -727,7 +727,7 @@ public sealed partial class OnlineArtworkService
             var img = new BitmapImage();
             img.BeginInit();
             img.CacheOption = BitmapCacheOption.OnLoad;
-            img.DecodePixelWidth = 300;
+            img.DecodePixelWidth = 512;
             img.StreamSource = ms;
             img.EndInit();
             img.Freeze();

@@ -18,8 +18,11 @@
             </Grid.ColumnDefinitions>
 
             <Border Grid.Column="0" Width="26" Height="26" CornerRadius="6"
-                    ClipToBounds="True" VerticalAlignment="Center" Margin="0,0,8,0">
-                <Ellipse x:Name="HeroPortrait" Width="26" Height="26"/>
+                    ClipToBounds="True" VerticalAlignment="Center" Margin="0,0,8,0"
+                    Background="{DynamicResource Brush.BgElevated}">
+                <Image Source="{Binding DataContext.SelectedGameLogoImage, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}"
+                       Stretch="UniformToFill"
+                       RenderOptions.BitmapScalingMode="HighQuality"/>
             </Border>
 
             <StackPanel Grid.Column="1" VerticalAlignment="Center">

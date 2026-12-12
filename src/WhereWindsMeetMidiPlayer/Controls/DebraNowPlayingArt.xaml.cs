@@ -1,8 +1,5 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Media;
-using WhereWindsMeetMidiPlayer.Helpers;
-using WhereWindsMeetMidiPlayer.Themes;
 
 namespace WhereWindsMeetMidiPlayer.Controls;
 
@@ -26,24 +23,6 @@ public partial class DebraNowPlayingArt : UserControl
     public DebraNowPlayingArt()
     {
         InitializeComponent();
-        Loaded += OnLoaded;
-        ThemeService.ThemeChanged += OnThemeChanged;
-    }
-
-    private void OnLoaded(object sender, RoutedEventArgs e)
-    {
-        Loaded -= OnLoaded;
-        ApplyThemeArt();
-    }
-
-    private void OnThemeChanged(object? sender, EventArgs e) => ApplyThemeArt();
-
-    private void ApplyThemeArt()
-    {
-        HeroPortrait.Fill = new ImageBrush(AssetImage.LoadOrPlaceholder(ThemeService.GetPlayerThumbFile()))
-        {
-            Stretch = Stretch.UniformToFill
-        };
     }
 
     public string NowPlayingTitle
