@@ -190,7 +190,7 @@
                                                     <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="Medium"
                                                                Foreground="{DynamicResource Brush.TextPrimary}"
                                                                TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Text="MIDI Playlist" FontSize="10.5"
+                                                    <TextBlock Text="{Binding SubtitleLabel}" FontSize="10.5"
                                                                Foreground="{DynamicResource Brush.TextMuted}"
                                                                TextTrimming="CharacterEllipsis"/>
                                                 </StackPanel>

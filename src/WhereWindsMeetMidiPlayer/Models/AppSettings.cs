@@ -245,4 +245,13 @@ public sealed class AppSettings
 
     /// <summary>Audio Mic Player: last local audio file loaded into the built-in deck.</summary>
     public string? AudioMicLastLocalFilePath { get; set; }
+
+    /// <summary>Persisted per-file Title/CustomArtist tag overrides edited by the user.</summary>
+    public Dictionary<string, LibrarySongTagOverride> LibrarySongTagOverrides { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class LibrarySongTagOverride
+{
+    public string? Title { get; set; }
+    public string? CustomArtist { get; set; }
 }

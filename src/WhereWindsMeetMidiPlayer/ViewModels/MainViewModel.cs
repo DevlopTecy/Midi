@@ -2494,6 +2494,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var song = _library.AddFile(path, SmartTranspose, StrictNoteRange);
         if (!LibrarySongs.Any(s => s.FilePath.Equals(song.FilePath, StringComparison.OrdinalIgnoreCase)))
         {
+            ApplySavedTagOverridesToSong(song);
             SyncSongFavoriteFlag(song);
             LibrarySongs.Add(song);
         }
@@ -2522,6 +2523,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                         continue;
 
                     var song = _library.AddFile(path, SmartTranspose, StrictNoteRange);
+                    ApplySavedTagOverridesToSong(song);
                     SyncSongFavoriteFlag(song);
                     LibrarySongs.Add(song);
                 }
@@ -2894,6 +2896,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 foreach (var song in imported)
                 {
                     AssignArtistFromParentFolderIfMissing(song);
+                    ApplySavedTagOverridesToSong(song);
                     if (!LibrarySongs.Any(s => s.FilePath.Equals(song.FilePath, StringComparison.OrdinalIgnoreCase)))
                         LibrarySongs.Add(song);
 
@@ -2977,6 +2980,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 foreach (var song in imported)
                 {
                     AssignArtistFromParentFolderIfMissing(song);
+                    ApplySavedTagOverridesToSong(song);
                     if (!LibrarySongs.Any(s => s.FilePath.Equals(song.FilePath, StringComparison.OrdinalIgnoreCase)))
                         LibrarySongs.Add(song);
 
@@ -3007,6 +3011,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                ?? SelectedLibrarySong
                ?? throw new InvalidOperationException("Failed to import song.");
         AssignArtistFromParentFolderIfMissing(added);
+        ApplySavedTagOverridesToSong(added);
         return added;
     }
 
@@ -3112,6 +3117,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
 
         RefreshPlaylistStats();
+        PlaylistCollageRenderer.InvalidateForPlaylist(_currentPlaylistPath ?? _currentPlaylist.Id);
+        NotifyCurrentPlaylistVisuals();
         ScheduleAutoSave();
     }
 
@@ -3200,6 +3207,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (SelectedPlaylistSong?.Id == song.Id)
             SelectedPlaylistSong = null;
         RefreshPlaylistStats();
+        PlaylistCollageRenderer.InvalidateForPlaylist(_currentPlaylistPath ?? _currentPlaylist.Id);
+        NotifyCurrentPlaylistVisuals();
         ScheduleAutoSave();
     }
 
@@ -3838,6 +3847,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 return;
 
             ApplyCurrentPlaylist(prepared.Playlist, path, prepared.Songs, syncFavoriteFlags: false);
+            if (prepared.Playlist.SmartRule is not null && LibrarySongs.Count > 0)
+                await RefreshCurrentSmartPlaylistAsync().ConfigureAwait(true);
 
             if (refreshSavedList)
                 await RefreshSavedPlaylistsCoreAsync().ConfigureAwait(true);
@@ -3896,9 +3907,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
         PlaylistName = playlist.Name;
 
         var list = songs is IReadOnlyList<Song> ro ? ro : songs.ToList();
-        if (syncFavoriteFlags)
+        foreach (var song in list)
         {
-            foreach (var song in list)
+            ApplySavedTagOverridesToSong(song);
+            if (syncFavoriteFlags)
                 SyncSongFavoriteFlag(song);
         }
 
@@ -3927,6 +3939,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             _suppressSavedPlaylistSelection = false;
             RefreshPlaylistCommands();
             ScheduleRefreshPlaylistStats();
+            NotifyCurrentPlaylistVisuals();
         });
     }
 
@@ -3985,6 +3998,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             var pathChanged = !string.Equals(_currentPlaylistPath, path, StringComparison.OrdinalIgnoreCase);
             await _playlistService.SaveAsync(_currentPlaylist, path);
+            PlaylistCollageRenderer.InvalidateForPlaylist(path);
             _currentPlaylistPath = path;
             _settings.Settings.LastPlaylistPath = path;
             _settings.Save();
@@ -3992,9 +4006,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
             if (pathChanged)
                 RefreshSavedPlaylists();
             else
+            {
+                await RefreshSavedPlaylistsCoreAsync().ConfigureAwait(true);
                 SelectSavedPlaylistEntry(path);
+            }
 
             RefreshPlaylistCommands();
+            NotifyCurrentPlaylistVisuals();
         }
         catch (Exception ex)
         {
@@ -4022,10 +4040,32 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         foreach (var file in Directory.EnumerateFiles(AppPaths.PlaylistsFolder, "*.json").OrderBy(Path.GetFileName))
         {
+            Playlist? pl = null;
+            try
+            {
+                pl = JsonFileStore.Read<Playlist>(file);
+            }
+            catch
+            {
+                // Ignore malformed optional metadata when building sidebar entries.
+            }
+
+            var collageTitles = pl?.Songs
+                .Select(s => s.DisplayTitle)
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(4)
+                .ToList();
+
             list.Add(new SavedPlaylistEntry
             {
                 Name = Path.GetFileNameWithoutExtension(file),
-                FilePath = file
+                FilePath = file,
+                PlaylistId = pl?.Id ?? string.Empty,
+                CoverImagePath = pl?.CoverImagePath,
+                IsSmart = pl?.SmartRule is not null,
+                SmartSummary = pl?.SmartRule?.Describe(),
+                CollageTitles = collageTitles ?? []
             });
         }
 

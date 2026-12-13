@@ -15,6 +15,7 @@ public sealed class Song : INotifyPropertyChanged
     /// <summary>UTC time when the song was added to the library or playlist.</summary>
     public DateTime AddedAt { get; set; }
     public long DurationMs { get; set; }
+    public double Bpm { get; set; }
     public string? DetectedKey { get; set; }
     public string? CustomArtist { get; set; }
     public int NoteCount { get; set; }
@@ -33,6 +34,13 @@ public sealed class Song : INotifyPropertyChanged
         }
     }
 
+    public void NotifyTagsChanged()
+    {
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(DisplayTitle));
+        OnPropertyChanged(nameof(CustomArtist));
+    }
+
     /// <summary>Independent copy for playlist storage (decoupled from library entries).</summary>
     public Song CloneForPlaylist() => new()
     {
@@ -40,6 +48,7 @@ public sealed class Song : INotifyPropertyChanged
         FilePath = FilePath,
         AddedAt = AddedAt == default ? DateTime.UtcNow : AddedAt,
         DurationMs = DurationMs,
+        Bpm = Bpm,
         DetectedKey = DetectedKey,
         CustomArtist = CustomArtist,
         NoteCount = NoteCount,

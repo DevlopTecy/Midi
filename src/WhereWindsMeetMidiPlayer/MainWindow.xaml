@@ -2108,6 +2108,10 @@
                                                         Padding="11,0" Height="30" FontSize="11.5"
                                                         Command="{Binding RefreshLibraryFoldersCommand}"
                                                         ToolTip="{Binding Ui.LibraryRefreshTooltip}" Margin="6,0,0,0"/>
+                                                <Button Content="Tags" Style="{StaticResource Button.Ghost}"
+                                                        Padding="11,0" Height="30" FontSize="11.5"
+                                                        Command="{Binding OpenTagEditorModalCommand}"
+                                                        ToolTip="Batch edit song titles &amp; artist albums" Margin="6,0,0,0"/>
                                                 <Button Content="{Binding Ui.LibraryClear}" Style="{StaticResource Button.Ghost}"
                                                         Padding="11,0" Height="30" FontSize="11.5"
                                                         Command="{Binding ClearLibraryCommand}"
@@ -2147,6 +2151,9 @@
                                                 <ContextMenu>
                                                     <MenuItem Header="Assign Artist Album…"
                                                               Command="{Binding AssignArtistToSongCommand}"
+                                                              CommandParameter="{Binding SelectedLibrarySong}"/>
+                                                    <MenuItem Header="Batch Tag &amp; Artist Editor…"
+                                                              Command="{Binding OpenTagEditorModalCommand}"
                                                               CommandParameter="{Binding SelectedLibrarySong}"/>
                                                     <MenuItem Header="Edit in Sequencer"
                                                               Command="{Binding OpenSelectedSongInSequencerCommand}"
@@ -2510,11 +2517,33 @@
                                             Visibility="{Binding IsRightPlaylistTab, Converter={StaticResource BoolToVis}}">
                                     <Grid Margin="0,0,0,8">
                                         <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <Border x:Name="PlaylistNameField" Grid.Column="0"
+                                        <Button Grid.Column="0" Width="32" Height="32" Margin="0,0,6,0"
+                                                Command="{Binding PickPlaylistCoverImageCommand}"
+                                                ToolTip="Click to set custom playlist cover (auto-generates 2×2 collage when 2+ tracks exist)"
+                                                Cursor="Hand" Focusable="False">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border x:Name="CoverFrame" Width="32" Height="32" CornerRadius="7"
+                                                            BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                                                            Background="{DynamicResource Brush.BgElevated}" ClipToBounds="True">
+                                                        <Image Source="{Binding CurrentPlaylistCoverImage}"
+                                                               Stretch="UniformToFill"
+                                                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="CoverFrame" Property="BorderBrush" Value="{DynamicResource Brush.Gold}"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                        <Border x:Name="PlaylistNameField" Grid.Column="1"
                                                 Background="{DynamicResource Brush.InputBackground}"
                                                 BorderBrush="{DynamicResource Brush.Border}"
                                                 BorderThickness="1" CornerRadius="8" Height="32"
@@ -2582,13 +2611,13 @@
                                             </Grid>
                                         </Border>
 
-                                        <Button Grid.Column="1" Content="+" Style="{StaticResource Button.Ghost}"
+                                        <Button Grid.Column="2" Content="+" Style="{StaticResource Button.Ghost}"
                                                 Command="{Binding CreatePlaylistAsNamedCommand}"
                                                 Width="32" Height="32" MinHeight="32" Padding="0" FontSize="15" Margin="6,0,0,0"
                                                 ToolTip="{Binding Ui.PlaylistCreateTip}"/>
 
-                                        <!-- Clean Overflow Menu for Save / New / Open / Rename / Delete -->
-                                        <Grid Grid.Column="2" Margin="4,0,0,0">
+                                        <!-- Clean Overflow Menu for Save / New / Open / Rename / Smart / Cover / Delete -->
+                                        <Grid Grid.Column="3" Margin="4,0,0,0">
                                             <ToggleButton x:Name="PlaylistMenuToggle" Style="{StaticResource Toggle.DebraPill}"
                                                           Content="⋯" Width="32" Height="32" MinHeight="32" Padding="0"
                                                           FontSize="15" FontWeight="Bold" ToolTip="Playlist actions"/>
@@ -2598,17 +2627,28 @@
                                                    StaysOpen="False" AllowsTransparency="True" PopupAnimation="Fade">
                                                 <Border Background="{DynamicResource Brush.ComboBoxPopupBackground}"
                                                         BorderBrush="{DynamicResource Brush.ComboBoxPopupBorder}" BorderThickness="1"
-                                                        CornerRadius="10" Padding="5" MinWidth="136">
+                                                        CornerRadius="10" Padding="5" MinWidth="172">
                                                     <StackPanel>
                                                         <Button Content="{Binding Ui.PlaylistSave}" Style="{StaticResource Button.SettingsNav}" Padding="10,7"
                                                                 Foreground="{DynamicResource Brush.GoldBright}" FontWeight="SemiBold"
                                                                 Command="{Binding SavePlaylistAsNamedCommand}"/>
                                                         <Button Content="{Binding Ui.PlaylistNew}" Style="{StaticResource Button.SettingsNav}" Padding="10,7"
                                                                 Command="{Binding NewPlaylistCommand}"/>
+                                                        <Button Content="New Smart Playlist…" Style="{StaticResource Button.SettingsNav}" Padding="10,7"
+                                                                Foreground="{DynamicResource Brush.Gold}" FontWeight="SemiBold"
+                                                                Command="{Binding OpenNewSmartPlaylistModalCommand}"/>
+                                                        <Button Content="Edit Smart Rule…" Style="{StaticResource Button.SettingsNav}" Padding="10,7"
+                                                                Visibility="{Binding IsCurrentPlaylistSmart, Converter={StaticResource BoolToVis}}"
+                                                                Command="{Binding EditCurrentSmartPlaylistRuleCommand}"/>
                                                         <Button Content="{Binding Ui.PlaylistOpen}" Style="{StaticResource Button.SettingsNav}" Padding="10,7"
                                                                 Command="{Binding LoadPlaylistCommand}"/>
                                                         <Button Content="{Binding Ui.PlaylistRename}" Style="{StaticResource Button.SettingsNav}" Padding="10,7"
                                                                 Command="{Binding RenameSavedPlaylistCommand}"/>
+                                                        <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="4,4"/>
+                                                        <Button Content="Set Cover Image…" Style="{StaticResource Button.SettingsNav}" Padding="10,7"
+                                                                Command="{Binding PickPlaylistCoverImageCommand}"/>
+                                                        <Button Content="Reset to 2×2 Collage" Style="{StaticResource Button.SettingsNav}" Padding="10,7"
+                                                                Command="{Binding ResetPlaylistCoverToCollageCommand}"/>
                                                         <Border Height="1" Background="{DynamicResource Brush.Border}" Margin="4,4"/>
                                                         <Button Content="{Binding Ui.PlaylistDelete}" Style="{StaticResource Button.SettingsNav}" Padding="10,7"
                                                                 Foreground="#E06C75"
@@ -2618,6 +2658,34 @@
                                             </Popup>
                                         </Grid>
                                     </Grid>
+
+                                    <!-- Smart Playlist Rule Status Banner -->
+                                    <Border Margin="0,0,0,8" Padding="8,5" CornerRadius="7"
+                                            Background="{DynamicResource Brush.BgElevated}"
+                                            BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                                            Visibility="{Binding IsCurrentPlaylistSmart, Converter={StaticResource BoolToVis}}">
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="Edit" Style="{StaticResource Button.Ghost}"
+                                                        Height="22" MinHeight="22" Padding="7,0" FontSize="10.5" Margin="4,0,0,0"
+                                                        Command="{Binding EditCurrentSmartPlaylistRuleCommand}"/>
+                                                <Button Content="↻" Style="{StaticResource Button.Ghost}"
+                                                        Width="24" Height="22" MinHeight="22" Padding="0" FontSize="12" Margin="4,0,0,0"
+                                                        ToolTip="Re-evaluate Smart Playlist against your Library"
+                                                        Command="{Binding RefreshCurrentSmartPlaylistCommand}"/>
+                                            </StackPanel>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Border CornerRadius="4" Padding="5,1" Margin="0,0,6,0"
+                                                        Background="{DynamicResource Brush.Gold}">
+                                                    <TextBlock Text="SMART" FontSize="9.5" FontWeight="Bold"
+                                                               Foreground="{DynamicResource Brush.AccentText}"/>
+                                                </Border>
+                                                <TextBlock Text="{Binding CurrentPlaylistSmartBadgeText}"
+                                                           FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
 
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -2964,6 +3032,362 @@
                                     Command="{Binding SaveProfileCommand}"/>
                         </StackPanel>
                     </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- SMART PLAYLIST BUILDER MODAL OVERLAY -->
+            <Grid Grid.ColumnSpan="2" Panel.ZIndex="96"
+                  Visibility="{Binding IsSmartPlaylistModalOpen, Converter={StaticResource BoolToVis}}">
+                <Border Background="#B307080B"
+                        behaviors:SmoothTransitionBehavior.IsEnabled="True"
+                        behaviors:SmoothTransitionBehavior.SlideDistance="0"/>
+                <Grid Width="540" VerticalAlignment="Center" HorizontalAlignment="Center"
+                      behaviors:SmoothTransitionBehavior.IsModal="True">
+                    <Border Background="{DynamicResource Brush.BgPanel}" CornerRadius="16" IsHitTestVisible="False">
+                        <Border.Effect>
+                            <DropShadowEffect Color="#000000" BlurRadius="36" ShadowDepth="10" Opacity="0.65"/>
+                        </Border.Effect>
+                    </Border>
+                    <Border Background="{DynamicResource Brush.BgPanel}"
+                            BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                            CornerRadius="16" Padding="26,22" ClipToBounds="True">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <DockPanel Grid.Row="0" Margin="0,0,0,18">
+                                <Button DockPanel.Dock="Right" Content="✕" Style="{StaticResource Button.Icon}"
+                                        Width="30" Height="30" FontSize="13" VerticalAlignment="Top"
+                                        Command="{Binding CloseSmartPlaylistModalCommand}" ToolTip="Close"/>
+                                <StackPanel>
+                                    <TextBlock Text="Smart Playlist" FontFamily="{StaticResource Font.Display}"
+                                               FontSize="20" FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}"/>
+                                    <TextBlock Text="Auto-curates matching tracks from your Library and refreshes dynamically."
+                                               FontSize="12" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,3,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <StackPanel Grid.Row="1">
+                                <TextBlock Text="Playlist Name" FontSize="12.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.TextPrimary}" Margin="0,0,0,6"/>
+                                <TextBox Style="{StaticResource TextBox.Search}" Height="36" MinHeight="36"
+                                         Padding="12,0" FontSize="13" Margin="0,0,0,14"
+                                         Text="{Binding DraftSmartPlaylistName, UpdateSourceTrigger=PropertyChanged}"/>
+
+                                <TextBlock Text="Rule Preset" FontSize="12.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.TextPrimary}" Margin="0,0,0,8"/>
+                                <UniformGrid Columns="3" Margin="0,0,0,14">
+                                    <Button Content="Most Played" Height="34" Margin="0,0,6,6" FontSize="12"
+                                            Command="{Binding SelectSmartRuleKindCommand}"
+                                            CommandParameter="{x:Static models:SmartPlaylistKind.MostPlayed}">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSmartKindMostPlayed}" Value="True">
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Gold}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.GoldBright}"/>
+                                                        <Setter Property="Background" Value="{DynamicResource Brush.BgElevated}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <Button Content="Recently Added" Height="34" Margin="3,0,3,6" FontSize="12"
+                                            Command="{Binding SelectSmartRuleKindCommand}"
+                                            CommandParameter="{x:Static models:SmartPlaylistKind.RecentlyAdded}">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSmartKindRecentlyAdded}" Value="True">
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Gold}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.GoldBright}"/>
+                                                        <Setter Property="Background" Value="{DynamicResource Brush.BgElevated}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <Button Content="Fast Tempo" Height="34" Margin="6,0,0,6" FontSize="12"
+                                            Command="{Binding SelectSmartRuleKindCommand}"
+                                            CommandParameter="{x:Static models:SmartPlaylistKind.FastTempo}">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSmartKindFastTempo}" Value="True">
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Gold}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.GoldBright}"/>
+                                                        <Setter Property="Background" Value="{DynamicResource Brush.BgElevated}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <Button Content="Chill &amp; Slow" Height="34" Margin="0,0,6,0" FontSize="12"
+                                            Command="{Binding SelectSmartRuleKindCommand}"
+                                            CommandParameter="{x:Static models:SmartPlaylistKind.ChillTempo}">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSmartKindChillTempo}" Value="True">
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Gold}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.GoldBright}"/>
+                                                        <Setter Property="Background" Value="{DynamicResource Brush.BgElevated}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <Button Content="Clean Range" Height="34" Margin="3,0,3,0" FontSize="12"
+                                            Command="{Binding SelectSmartRuleKindCommand}"
+                                            CommandParameter="{x:Static models:SmartPlaylistKind.CleanPlayable}">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSmartKindCleanPlayable}" Value="True">
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Gold}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.GoldBright}"/>
+                                                        <Setter Property="Background" Value="{DynamicResource Brush.BgElevated}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                    <Button Content="Keyword Match" Height="34" Margin="6,0,0,0" FontSize="12"
+                                            Command="{Binding SelectSmartRuleKindCommand}"
+                                            CommandParameter="{x:Static models:SmartPlaylistKind.KeywordMatch}">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource Button.Ghost}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSmartKindKeywordMatch}" Value="True">
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Gold}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource Brush.GoldBright}"/>
+                                                        <Setter Property="Background" Value="{DynamicResource Brush.BgElevated}"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
+                                </UniformGrid>
+
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="12"/>
+                                        <ColumnDefinition Width="120"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0"
+                                                Visibility="{Binding IsSmartKindFastTempo, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="Minimum Tempo (BPM)" FontSize="11.5"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,5"/>
+                                        <TextBox Style="{StaticResource TextBox.Search}" Height="34" MinHeight="34" Padding="10,0"
+                                                 Text="{Binding DraftSmartMinBpm, UpdateSourceTrigger=PropertyChanged}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="0"
+                                                Visibility="{Binding IsSmartKindChillTempo, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="Maximum Tempo (BPM)" FontSize="11.5"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,5"/>
+                                        <TextBox Style="{StaticResource TextBox.Search}" Height="34" MinHeight="34" Padding="10,0"
+                                                 Text="{Binding DraftSmartMaxBpm, UpdateSourceTrigger=PropertyChanged}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="0"
+                                                Visibility="{Binding IsSmartKindKeywordMatch, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="Artist or Title Keyword" FontSize="11.5"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,5"/>
+                                        <TextBox Style="{StaticResource TextBox.Search}" Height="34" MinHeight="34" Padding="10,0"
+                                                 Text="{Binding DraftSmartKeyword, UpdateSourceTrigger=PropertyChanged}"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Max Tracks" FontSize="11.5"
+                                                   Foreground="{DynamicResource Brush.TextMuted}" Margin="0,0,0,5"/>
+                                        <TextBox Style="{StaticResource TextBox.Search}" Height="34" MinHeight="34" Padding="10,0"
+                                                 Text="{Binding DraftSmartMaxTracks, UpdateSourceTrigger=PropertyChanged}"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <Border Background="{DynamicResource Brush.BgElevated}"
+                                        BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                                        CornerRadius="8" Padding="10,8">
+                                    <TextBlock Text="{Binding DraftSmartPreviewText}" FontSize="12"
+                                               Foreground="{DynamicResource Brush.TextMuted}" TextWrapping="Wrap"/>
+                                </Border>
+                            </StackPanel>
+
+                            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
+                                <Button Content="Cancel" Style="{StaticResource Button.Ghost}"
+                                        Height="34" MinHeight="34" Padding="18,0" Margin="0,0,10,0"
+                                        Command="{Binding CloseSmartPlaylistModalCommand}"/>
+                                <Button Content="✓  Save Smart Playlist" Style="{StaticResource Button.Gold}"
+                                        Height="34" MinHeight="34" Padding="18,0"
+                                        Command="{Binding SaveSmartPlaylistCommand}"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- BATCH LIBRARY TAG & ARTIST EDITOR MODAL OVERLAY -->
+            <Grid Grid.ColumnSpan="2" Panel.ZIndex="97"
+                  Visibility="{Binding IsTagEditorModalOpen, Converter={StaticResource BoolToVis}}">
+                <Border Background="#B307080B"
+                        behaviors:SmoothTransitionBehavior.IsEnabled="True"
+                        behaviors:SmoothTransitionBehavior.SlideDistance="0"/>
+                <Grid Width="760" MaxHeight="620" VerticalAlignment="Center" HorizontalAlignment="Center"
+                      behaviors:SmoothTransitionBehavior.IsModal="True">
+                    <Border Background="{DynamicResource Brush.BgPanel}" CornerRadius="16" IsHitTestVisible="False">
+                        <Border.Effect>
+                            <DropShadowEffect Color="#000000" BlurRadius="36" ShadowDepth="10" Opacity="0.65"/>
+                        </Border.Effect>
+                    </Border>
+                    <Border Background="{DynamicResource Brush.BgPanel}"
+                            BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                            CornerRadius="16" Padding="24,20" ClipToBounds="True">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <DockPanel Grid.Row="0" Margin="0,0,0,14">
+                                <Button DockPanel.Dock="Right" Content="✕" Style="{StaticResource Button.Icon}"
+                                        Width="30" Height="30" FontSize="13" VerticalAlignment="Top"
+                                        Command="{Binding CloseTagEditorModalCommand}" ToolTip="Close"/>
+                                <StackPanel>
+                                    <TextBlock Text="Batch Tag &amp; Artist Editor" FontFamily="{StaticResource Font.Display}"
+                                               FontSize="20" FontWeight="Bold" Foreground="{DynamicResource Brush.TextPrimary}"/>
+                                    <TextBlock Text="{Binding TagEditorSummaryText}" FontSize="12"
+                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="0,2,0,0"/>
+                                </StackPanel>
+                            </DockPanel>
+
+                            <Grid Grid.Row="1" Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="200"/>
+                                    <ColumnDefinition Width="6"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="6"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox Grid.Column="0" Style="{StaticResource TextBox.Search}" Height="34" MinHeight="34"
+                                         Padding="10,0" FontSize="12.5"
+                                         ToolTip="Filter tracks by title, artist, or filename"
+                                         Text="{Binding TagEditorSearchText, UpdateSourceTrigger=PropertyChanged}"/>
+                                <TextBox Grid.Column="2" Style="{StaticResource TextBox.Search}" Height="34" MinHeight="34"
+                                         Padding="10,0" FontSize="12.5"
+                                         ToolTip="Batch artist album name to apply to checked rows"
+                                         Text="{Binding TagEditorBatchArtist, UpdateSourceTrigger=PropertyChanged}"/>
+                                <Button Grid.Column="4" Content="Apply Artist" Style="{StaticResource Button.Gold}"
+                                        Height="34" MinHeight="34" Padding="12,0" FontSize="12"
+                                        Command="{Binding ApplyBatchArtistToCheckedRowsCommand}"/>
+                                <Button Grid.Column="6" Content="Auto-Detect" Style="{StaticResource Button.Ghost}"
+                                        Height="34" MinHeight="34" Padding="12,0" FontSize="12"
+                                        ToolTip="Extract Artist from 'Artist - Song Title' filenames"
+                                        Command="{Binding AutoDetectTagArtistsCommand}"/>
+                            </Grid>
+
+                            <DockPanel Grid.Row="2" Margin="0,0,0,8">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <Button Content="Select All" Style="{StaticResource Button.Ghost}"
+                                            Height="26" MinHeight="26" Padding="10,0" FontSize="11"
+                                            Command="{Binding SelectAllVisibleTagRowsCommand}"/>
+                                    <Button Content="Clear" Style="{StaticResource Button.Ghost}"
+                                            Height="26" MinHeight="26" Padding="10,0" FontSize="11" Margin="6,0,0,0"
+                                            Command="{Binding ClearTagRowSelectionCommand}"/>
+                                </StackPanel>
+                                <Grid VerticalAlignment="Center" Margin="34,0,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="180"/>
+                                        <ColumnDefinition Width="70"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="TRACK TITLE" FontSize="10.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.TextMuted}"/>
+                                    <TextBlock Grid.Column="1" Text="ARTIST ALBUM" FontSize="10.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.TextMuted}" Margin="8,0,0,0"/>
+                                    <TextBlock Grid.Column="2" Text="BPM" FontSize="10.5" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.TextMuted}" HorizontalAlignment="Right" Margin="0,0,8,0"/>
+                                </Grid>
+                            </DockPanel>
+
+                            <Border Grid.Row="3" Background="{DynamicResource Brush.BgElevated}"
+                                    BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
+                                    CornerRadius="10" Padding="4">
+                                <ListBox ItemsSource="{Binding FilteredTagEditorRows}"
+                                         Background="Transparent" BorderThickness="0"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         ScrollViewer.CanContentScroll="True"
+                                         VirtualizingPanel.IsVirtualizing="True"
+                                         VirtualizingPanel.VirtualizationMode="Recycling"
+                                         MaxHeight="340">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                            <Setter Property="Padding" Value="6,4"/>
+                                            <Setter Property="Background" Value="Transparent"/>
+                                            <Setter Property="Focusable" Value="False"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ListBoxItem">
+                                                        <Border Background="{TemplateBinding Background}"
+                                                                Padding="{TemplateBinding Padding}" CornerRadius="6">
+                                                            <ContentPresenter/>
+                                                        </Border>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="26"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="180"/>
+                                                    <ColumnDefinition Width="70"/>
+                                                </Grid.ColumnDefinitions>
+                                                <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                          VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                                <StackPanel Grid.Column="1" Margin="2,0,8,0">
+                                                    <TextBox Style="{StaticResource TextBox.Search}" Height="30" MinHeight="30"
+                                                             Padding="8,0" FontSize="12"
+                                                             Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"/>
+                                                    <TextBlock Text="{Binding FileName}" FontSize="10"
+                                                               Foreground="{DynamicResource Brush.TextMuted}"
+                                                               TextTrimming="CharacterEllipsis" Margin="2,2,0,0"/>
+                                                </StackPanel>
+                                                <TextBox Grid.Column="2" Style="{StaticResource TextBox.Search}" Height="30" MinHeight="30"
+                                                         Padding="8,0" FontSize="12" VerticalAlignment="Top"
+                                                         Text="{Binding CustomArtist, UpdateSourceTrigger=PropertyChanged}"/>
+                                                <StackPanel Grid.Column="3" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0">
+                                                    <TextBlock Text="{Binding BpmText}" FontSize="11" FontWeight="SemiBold"
+                                                               Foreground="{DynamicResource Brush.GoldBright}" HorizontalAlignment="Right"/>
+                                                    <TextBlock Text="{Binding DurationText}" FontSize="10"
+                                                               Foreground="{DynamicResource Brush.TextMuted}" HorizontalAlignment="Right"/>
+                                                </StackPanel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Border>
+
+                            <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+                                <Button Content="Cancel" Style="{StaticResource Button.Ghost}"
+                                        Height="34" MinHeight="34" Padding="18,0" Margin="0,0,10,0"
+                                        Command="{Binding CloseTagEditorModalCommand}"/>
+                                <Button Content="✓  Save All Tags" Style="{StaticResource Button.Gold}"
+                                        Height="34" MinHeight="34" Padding="18,0"
+                                        Command="{Binding SaveTagEditorChangesCommand}"/>
+                            </StackPanel>
+                        </Grid>
                     </Border>
                 </Grid>
             </Grid>

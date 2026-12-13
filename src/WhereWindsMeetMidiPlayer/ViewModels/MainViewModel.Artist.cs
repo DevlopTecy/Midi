@@ -455,7 +455,9 @@ public sealed partial class MainViewModel
     {
         var cleaned = CleanArtistName(artistName);
         song.CustomArtist = string.IsNullOrWhiteSpace(cleaned) ? null : cleaned;
-        ScheduleAutoSave();
+        PersistSongTagOverride(song, saveSettings: true);
+        SyncSongTagsAcrossCollections(song);
+        RefreshLibraryStats();
         RefreshOverviewShelves();
     }
 

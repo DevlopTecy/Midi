@@ -16,6 +16,7 @@ public sealed class SongMetadataCacheService
         public long MTimeTicks { get; set; }
         public string Title { get; set; } = string.Empty;
         public long DurationMs { get; set; }
+        public double Bpm { get; set; }
 
         // Note counts depend on transpose/range flags; null flags mean counts not computed yet.
         public bool? SmartTranspose { get; set; }
@@ -71,6 +72,7 @@ public sealed class SongMetadataCacheService
             FilePath = filePath,
             AddedAt = DateTime.UtcNow,
             DurationMs = entry.DurationMs,
+            Bpm = entry.Bpm,
             NoteCount = entry.NoteCount,
             OutOfRangeNoteCount = entry.OutOfRangeNoteCount
         };
@@ -111,6 +113,7 @@ public sealed class SongMetadataCacheService
                 MTimeTicks = mtime,
                 Title = song.Title,
                 DurationMs = song.DurationMs,
+                Bpm = song.Bpm,
                 SmartTranspose = smartTranspose,
                 StrictNoteRange = strictMode,
                 NoteCount = song.NoteCount,

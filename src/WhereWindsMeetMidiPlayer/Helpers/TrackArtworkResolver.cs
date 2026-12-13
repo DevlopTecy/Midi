@@ -69,6 +69,9 @@ public static class TrackArtworkResolver
 
     public static ImageSource ResolveForItem(object? item)
     {
+        if (item is SavedPlaylistEntry playlistEntry)
+            return PlaylistCollageRenderer.ResolvePlaylistCover(playlistEntry);
+
         if (TryResolveLookupTitle(item, out var lookupTitle, out var hint))
         {
             if (Services.OnlineArtworkService.Instance.TryGetCachedImage(lookupTitle, out var realCover) &&

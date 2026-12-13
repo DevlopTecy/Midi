@@ -227,6 +227,7 @@ public sealed class PlaylistService
             FilePath = filePath,
             AddedAt = DateTime.UtcNow,
             DurationMs = parsed.DurationMs,
+            Bpm = parsed.BeatsPerMinute,
             NoteCount = ranged.Notes.Count,
             OutOfRangeNoteCount = ranged.OutOfRangeNoteCount
         };
