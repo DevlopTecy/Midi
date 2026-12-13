@@ -163,7 +163,7 @@
                         <TextBlock Style="{StaticResource Text.SongRowTitle}" Text="{Binding SongName}"
                                    FontSize="13.5" FontWeight="SemiBold"
                                    ToolTip="{Binding DisplayTitle}"/>
-                        <Border Background="#26F5A524" BorderBrush="#4CF5A524" BorderThickness="1"
+                        <Border Background="{DynamicResource Brush.ToggleCheckedBackground}" BorderBrush="{DynamicResource Brush.GoldDim}" BorderThickness="1"
                                 CornerRadius="4" Padding="5,1" Margin="8,0,0,0" VerticalAlignment="Center"
                                 Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}}">
                             <TextBlock Text="NEW" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource Brush.Gold}"/>
@@ -356,7 +356,7 @@
                                 CommandParameter="{Binding}" ToolTip="{Binding DataContext.Ui.PlaylistMoveDown, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}"/>
                         <Button Content="✕" Style="{StaticResource Button.Icon.Small}" FontSize="10.5"
                                 Command="{Binding DataContext.RemoveFromPlaylistCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                CommandParameter="{Binding}" ToolTip="Remove from queue"/>
+                                CommandParameter="{Binding}" ToolTip="Remove from playlist"/>
                     </StackPanel>
                     <Button Content="▶" Style="{StaticResource Button.Icon.Row}" VerticalAlignment="Center"
                             CommandParameter="{Binding}"
@@ -1682,6 +1682,10 @@
                     <!-- ONLINE SEQUENCER-STYLE MIDI EDITOR -->
                     <views:MidiSequencerView DataContext="{Binding Sequencer}"
                                              Visibility="{Binding DataContext.ShowMidiEditorPanel, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"/>
+
+                    <!-- AUDIO MIC PLAYER -->
+                    <views:AudioMicPlayerView DataContext="{Binding AudioMic}"
+                                              Visibility="{Binding DataContext.ShowAudioMicPlayerPanel, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"/>
 
                     <!-- MAIN 2-PANE STAGE: Center Hero + Discover/Browse (Left) | Queue/Playlist Dock (Right) -->
                     <Grid x:Name="MainPanelsGrid" Visibility="{Binding ShowMainPanels, Converter={StaticResource BoolToVis}}"

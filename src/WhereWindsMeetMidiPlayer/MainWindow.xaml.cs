@@ -9,6 +9,8 @@ using WhereWindsMeetMidiPlayer.Help;
 using WhereWindsMeetMidiPlayer.Helpers;
 using WhereWindsMeetMidiPlayer.Infrastructure;
 using WhereWindsMeetMidiPlayer.Models;
+using WhereWindsMeetMidiPlayer.Services;
+using WhereWindsMeetMidiPlayer.Services.AudioMic;
 using WhereWindsMeetMidiPlayer.Themes;
 using WhereWindsMeetMidiPlayer.ViewModels;
 
@@ -17,6 +19,7 @@ namespace WhereWindsMeetMidiPlayer;
 public partial class MainWindow : Window
 {
     private MainViewModel? _viewModel;
+    private AudioMicHotkeyBridge? _audioMicHotkey;
     private bool _libraryDropHighlight;
     private bool _favoritesDropHighlight;
     private Point _libraryDragStart;
@@ -51,20 +54,7 @@ public partial class MainWindow : Window
 
     private void OnThemeChanged(object? sender, EventArgs e) => ApplyThemeVisuals();
 
-    private void ApplyWindowIcon()
-    {
-        try
-        {
-            var uri = new Uri("pack://application:,,,/toya-app-icon.ico", UriKind.Absolute);
-            var decoder = new IconBitmapDecoder(uri, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad);
-            Icon = decoder.Frames.OrderByDescending(f => f.PixelWidth).FirstOrDefault()
-                   ?? BitmapFrame.Create(uri, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-        }
-        catch
-        {
-            // ApplicationIcon on the exe still supplies the taskbar icon if this fails.
-        }
-    }
+    private void ApplyWindowIcon() => WindowIconHelper.Attach(this);
 
     private void ApplyThemeVisuals()
     {
@@ -101,6 +91,13 @@ public partial class MainWindow : Window
             };
             ApplyMainPanelColumnRatio();
             _viewModel.StartGlobalHotkey();
+            _audioMicHotkey = new AudioMicHotkeyBridge(() => _viewModel.AudioMic.ToggleQuickVoiceOverride());
+            _audioMicHotkey.Attach(this);
+            _viewModel.AudioMic.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName is nameof(AudioMicPlayerViewModel.IsLive) or nameof(AudioMicPlayerViewModel.ToggleHotkeyVk))
+                    _audioMicHotkey?.UpdateRegistration(_viewModel.AudioMic.IsLive, _viewModel.AudioMic.ToggleHotkeyVk);
+            };
             _ = _viewModel.LoadCatalogueOnStartupAsync();
 
         }
@@ -225,6 +222,8 @@ public partial class MainWindow : Window
     private void Window_OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
     {
         ThemeService.ThemeChanged -= OnThemeChanged;
+        _audioMicHotkey?.Dispose();
+        _audioMicHotkey = null;
         if (_viewModel is null)
             return;
 

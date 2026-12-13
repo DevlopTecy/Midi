@@ -209,4 +209,40 @@ public sealed class AppSettings
 
     /// <summary>Normalized artist names favorited by the user from Overview or Artist pages.</summary>
     public List<string> FavoriteArtistNames { get; set; } = [];
+
+    /// <summary>Audio Mic Player: selected virtual cable render device ID (e.g. CABLE Input).</summary>
+    public string? AudioMicVirtualOutputDeviceId { get; set; }
+
+    /// <summary>Audio Mic Player: selected physical microphone capture device ID.</summary>
+    public string? AudioMicInputDeviceId { get; set; }
+
+    /// <summary>Audio Mic Player: optional local monitor render device ID.</summary>
+    public string? AudioMicMonitorDeviceId { get; set; }
+
+    /// <summary>Audio Mic Player: preferred capture mode (AppProcess, SystemLoopback, LocalFile).</summary>
+    public AudioCaptureSourceMode AudioMicSourceMode { get; set; } = AudioCaptureSourceMode.AppProcess;
+
+    /// <summary>Audio Mic Player: last selected app process name (e.g. Spotify, chrome, msedge).</summary>
+    public string AudioMicLastSourceProcess { get; set; } = "Spotify";
+
+    /// <summary>Audio Mic Player: music volume (0-150%).</summary>
+    public int AudioMicMusicVolumePercent { get; set; } = 85;
+
+    /// <summary>Audio Mic Player: physical microphone volume (0-150%).</summary>
+    public int AudioMicVoiceVolumePercent { get; set; } = 100;
+
+    /// <summary>Audio Mic Player: true = music replaces voice on virtual mic by default.</summary>
+    public bool AudioMicReplaceVoice { get; set; } = true;
+
+    /// <summary>Audio Mic Player: automatically lower music volume when user speaks in Mix mode.</summary>
+    public bool AudioMicAutoDucking { get; set; } = true;
+
+    /// <summary>Audio Mic Player: also route music to local headphones/speakers while broadcasting.</summary>
+    public bool AudioMicMonitorLocally { get; set; }
+
+    /// <summary>Audio Mic Player: global toggle hotkey VK code (default F8 = 0x77).</summary>
+    public int AudioMicToggleHotkeyVk { get; set; } = 0x77;
+
+    /// <summary>Audio Mic Player: last local audio file loaded into the built-in deck.</summary>
+    public string? AudioMicLastLocalFilePath { get; set; }
 }

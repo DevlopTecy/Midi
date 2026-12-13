@@ -8,6 +8,7 @@ public static class UiText
     public const string NavCommunity = "Nav_Community";
     public const string NavPractice = "Nav_Practice";
     public const string NavMidiEditor = "Nav_MidiEditor";
+    public const string NavAudioMicPlayer = "Nav_AudioMicPlayer";
     public const string NavAcademy = "Nav_Academy";
     public const string NavFavorites = "Nav_Favorites";
     public const string NavHistory = "Nav_History";

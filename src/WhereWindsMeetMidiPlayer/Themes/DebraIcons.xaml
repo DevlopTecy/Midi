@@ -14,6 +14,8 @@
     <Geometry x:Key="Icon.Practice">M9,18 V5 L20,3 V16 M9,18 A2.5,2.5 0 1,1 4,18 A2.5,2.5 0 1,1 9,18 Z M20,16 A2.5,2.5 0 1,1 15,16 A2.5,2.5 0 1,1 20,16 Z</Geometry>
     <!-- MidiEditor / Sequencer: clean piano-roll note blocks -->
     <Geometry x:Key="Icon.MidiEditor">M4,5 H20 V19 H4 Z M4,9.5 H20 M4,14.5 H20 M8,5 V19 M10,7 H14 M12,12 H17 M9,16.8 H13</Geometry>
+    <!-- AudioMicPlayer: studio microphone + broadcast waves -->
+    <Geometry x:Key="Icon.AudioMicPlayer">M12,3.5 C10.3,3.5 9,4.8 9,6.5 V11.5 C9,13.2 10.3,14.5 12,14.5 C13.7,14.5 15,13.2 15,11.5 V6.5 C15,4.8 13.7,3.5 12,3.5 Z M6.5,11.5 C6.5,14.5 9,17 12,17 C15,17 17.5,14.5 17.5,11.5 M12,17 V20.5 M8.5,20.5 H15.5 M18.8,6.8 C19.8,7.9 19.8,10.1 18.8,11.2 M5.2,6.8 C4.2,7.9 4.2,10.1 5.2,11.2</Geometry>
     <!-- Playlist: clean list + note -->
     <Geometry x:Key="Icon.Playlist">M4,6 H16 M4,12 H16 M4,18 H12 M18,12 V19 M18,19 A2,2 0 1,1 14,19 A2,2 0 1,1 18,19 Z</Geometry>
     <!-- History: clean clock -->

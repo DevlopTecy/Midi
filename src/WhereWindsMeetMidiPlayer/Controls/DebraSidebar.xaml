@@ -62,6 +62,9 @@
                             <DataTrigger Binding="{Binding Section}" Value="{x:Static vm:NavigationSection.MidiEditor}">
                                 <Setter TargetName="IconPath" Property="Data" Value="{StaticResource Icon.MidiEditor}"/>
                             </DataTrigger>
+                            <DataTrigger Binding="{Binding Section}" Value="{x:Static vm:NavigationSection.AudioMicPlayer}">
+                                <Setter TargetName="IconPath" Property="Data" Value="{StaticResource Icon.AudioMicPlayer}"/>
+                            </DataTrigger>
                             <DataTrigger Binding="{Binding Section}" Value="{x:Static vm:NavigationSection.Favorites}">
                                 <Setter TargetName="IconPath" Property="Data" Value="{StaticResource Icon.Favorite}"/>
                             </DataTrigger>

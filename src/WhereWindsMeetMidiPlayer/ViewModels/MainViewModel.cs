@@ -274,6 +274,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<CatalogueSortOption> CatalogueSortOptions { get; } = [];
     public LocalizedUi Ui { get; } = new();
     public MidiSequencerViewModel Sequencer { get; }
+    public AudioMicPlayerViewModel AudioMic { get; }
 
     [ObservableProperty] private SavedPlaylistEntry? _selectedSavedPlaylist;
     [ObservableProperty] private SongSortOption? _selectedLibrarySortOption;
@@ -713,12 +714,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public bool ShowMainPanels => SelectedSection is not NavigationSection.Settings
         and not NavigationSection.Practice
-        and not NavigationSection.MidiEditor;
+        and not NavigationSection.MidiEditor
+        and not NavigationSection.AudioMicPlayer;
     public bool ShowSettingsPanel => SelectedSection == NavigationSection.Settings;
     public bool ShowPracticePanel => SelectedSection == NavigationSection.Practice;
     public bool ShowMidiEditorPanel => SelectedSection == NavigationSection.MidiEditor;
+    public bool ShowAudioMicPlayerPanel => SelectedSection == NavigationSection.AudioMicPlayer;
     public bool ShowDebraPlayerChrome =>
-        SelectedSection is not NavigationSection.Practice and not NavigationSection.MidiEditor
+        SelectedSection is not NavigationSection.Practice
+            and not NavigationSection.MidiEditor
+            and not NavigationSection.AudioMicPlayer
         && ((SelectedSection != NavigationSection.Overview && SelectedSection != NavigationSection.Artist) || HasNowPlaying);
     public bool ShowOverviewPanel => SelectedSection == NavigationSection.Overview;
     public bool ShowArtistPanel => SelectedSection == NavigationSection.Artist;
@@ -727,7 +732,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public bool ShowPlaylistPanel =>
         ShowMainPanels && IsQueuePanelOpen && SelectedSection is not NavigationSection.Settings
             and not NavigationSection.Practice
-            and not NavigationSection.MidiEditor;
+            and not NavigationSection.MidiEditor
+            and not NavigationSection.AudioMicPlayer;
     public bool ShowHistoryPanel => SelectedSection == NavigationSection.History;
     public bool ShowCataloguePanel => SelectedSection == NavigationSection.Catalogue;
     public bool ShowCommunityPanel => SelectedSection == NavigationSection.Community;
@@ -894,6 +900,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             () => (LibrarySongs.ToList(), QueueSongs.Concat(PlaylistSongs).GroupBy(s => s.FilePath, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList(), FavoriteSongs.ToList()));
         Sequencer.FullscreenExpandChanged += _ => OnPropertyChanged(nameof(ShowSidebar));
 
+        AudioMic = new AudioMicPlayerViewModel(_settings, () => ScheduleSettingsSave());
+
         QueueSongs.CollectionChanged += (_, _) =>
         {
             RefreshQueueStats();
@@ -991,6 +999,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         NavItems.Add(new NavItemViewModel { Section = NavigationSection.Community, Icon = "🌐" });
         NavItems.Add(new NavItemViewModel { Section = NavigationSection.Practice, Icon = "🎹" });
         NavItems.Add(new NavItemViewModel { Section = NavigationSection.MidiEditor, Icon = "🎛" });
+        NavItems.Add(new NavItemViewModel { Section = NavigationSection.AudioMicPlayer, Icon = "🎙" });
         NavItems.Add(new NavItemViewModel { Section = NavigationSection.Favorites, Icon = "♥" });
         NavItems.Add(new NavItemViewModel { Section = NavigationSection.History, Icon = "🕐" });
         NavItems.Add(new NavItemViewModel { Section = NavigationSection.Settings, Icon = "⚙" });
@@ -2934,6 +2943,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             _settings.Save();
             RefreshLibraryStats();
             RefreshPlaylistStats();
+            RefreshOverviewShelves();
             ScheduleAutoSave();
         }
 
@@ -3152,10 +3162,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        // No track selected — let user pick local MIDI files straight into Queue
+        // No track selected — let user pick local MIDI files straight into Playlist
         var dialog = new OpenFileDialog
         {
-            Title = "Add MIDI files to Queue",
+            Title = "Add MIDI files to Playlist",
             Filter = "MIDI Files (*.mid;*.midi)|*.mid;*.midi|All Files (*.*)|*.*",
             Multiselect = true
         };
@@ -3316,6 +3326,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             SelectedQueueSong = null;
         if (_lastSelectedQueueSong?.Id == song.Id)
             _lastSelectedQueueSong = null;
+        SyncActiveQueueIndexIfPlaying();
     }
 
     private bool CanRemoveFromQueue(Song? song) =>
@@ -3331,6 +3342,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (fromIndex == targetIndex)
             return;
         QueueSongs.Move(fromIndex, targetIndex);
+        SyncActiveQueueIndexIfPlaying();
     }
 
     [RelayCommand(CanExecute = nameof(CanMoveQueueSong))]
@@ -3345,6 +3357,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         QueueSongs.Move(idx, idx - 1);
         SelectedQueueSong = song;
         _lastSelectedQueueSong = song;
+        SyncActiveQueueIndexIfPlaying();
     }
 
     [RelayCommand(CanExecute = nameof(CanMoveQueueSong))]
@@ -3359,6 +3372,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
         QueueSongs.Move(idx, idx + 1);
         SelectedQueueSong = song;
         _lastSelectedQueueSong = song;
+        SyncActiveQueueIndexIfPlaying();
+    }
+
+    private void SyncActiveQueueIndexIfPlaying()
+    {
+        if (_activePlaybackList != ActivePlaybackList.Queue || _nowPlaying is null)
+            return;
+
+        _activeListIndex = QueueSongs
+            .ToList()
+            .FindIndex(s => s.Id == _nowPlaying.Id
+                         || s.FilePath.Equals(_nowPlaying.FilePath, StringComparison.OrdinalIgnoreCase));
     }
 
     private bool CanMoveQueueSong(Song? song) =>
@@ -3417,6 +3442,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         RefreshLibraryStats();
         SyncAllSongFavoriteFlags();
         RefreshFavoriteSongs();
+        RefreshOverviewShelves();
     }
 
     private bool CanRemoveFromLibrary(Song? song) =>
@@ -3478,6 +3504,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         RefreshLibraryStats();
         SyncAllSongFavoriteFlags();
         RefreshFavoriteSongs();
+        RefreshOverviewShelves();
     }
 
     private bool CanClearLibrary() => LibrarySongs.Count > 0;
@@ -4501,6 +4528,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                         var selectionSource = playbackList switch
                         {
                             ActivePlaybackList.Library => PrimarySelectionSource.Library,
+                            ActivePlaybackList.Queue => PrimarySelectionSource.Queue,
                             ActivePlaybackList.Favorites => PrimarySelectionSource.Favorites,
                             ActivePlaybackList.Playlist => PrimarySelectionSource.Playlist,
                             _ => PrimarySelectionSource.Playlist
@@ -7180,6 +7208,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 NavigationSection.Community => L.T(UiText.NavCommunity),
                 NavigationSection.Practice => L.T(UiText.NavPractice),
                 NavigationSection.MidiEditor => L.T(UiText.NavMidiEditor),
+                NavigationSection.AudioMicPlayer => L.T(UiText.NavAudioMicPlayer),
                 NavigationSection.Favorites => L.T(UiText.NavFavorites),
                 NavigationSection.History => L.T(UiText.NavHistory),
                 NavigationSection.Settings => L.T(UiText.NavSettings),
@@ -7797,6 +7826,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (value != NavigationSection.MidiEditor)
             Sequencer.StopPlayback();
 
+        AudioMic.SetSectionActive(value == NavigationSection.AudioMicPlayer);
+
         if (value == NavigationSection.MidiEditor && _playback.State is PlaybackState.Playing or PlaybackState.Paused)
             StopCommand.Execute(null);
 
@@ -7821,9 +7852,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 RefreshOverviewShelves();
         }
 
-        if (_activePlaybackList != ActivePlaybackList.Playlist)
+        if (_activePlaybackList is not (ActivePlaybackList.Playlist or ActivePlaybackList.Queue))
         {
-            _activePlaybackList = value switch
+            var nextList = value switch
             {
                 NavigationSection.Catalogue => ActivePlaybackList.Catalogue,
                 NavigationSection.Community => ActivePlaybackList.Community,
@@ -7832,6 +7863,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 NavigationSection.History => ActivePlaybackList.Playlist,
                 _ => _activePlaybackList
             };
+            if (nextList != _activePlaybackList)
+            {
+                _activePlaybackList = nextList;
+                _activeListIndex = -1;
+            }
         }
 
         UpdateNavActive();
@@ -7839,6 +7875,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowSettingsPanel));
         OnPropertyChanged(nameof(ShowPracticePanel));
         OnPropertyChanged(nameof(ShowMidiEditorPanel));
+        OnPropertyChanged(nameof(ShowAudioMicPlayerPanel));
         OnPropertyChanged(nameof(ShowOverviewPanel));
         OnPropertyChanged(nameof(ShowArtistPanel));
         OnPropertyChanged(nameof(ShowLibraryPanel));
@@ -7950,6 +7987,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         var song = EnsureSongInLibrary(filePath);
         AddSongToPracticeLibrary(song);
+        RefreshOverviewShelves();
         SelectedLibrarySong = song;
         Navigate(NavigationSection.Library);
         _ = PlaySongFromListAsync(song, ActivePlaybackList.Library, startPlayback: startGamePlay);
@@ -7965,6 +8003,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _playback.Dispose();
         _practiceSound.Dispose();
         Sequencer.Dispose();
+        AudioMic.Dispose();
         _midiSoundEngine.Dispose();
         _hypnotoadRetryTimer?.Stop();
         _hypnotoad.Dispose();

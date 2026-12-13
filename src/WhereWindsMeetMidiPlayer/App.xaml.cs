@@ -62,7 +62,7 @@ public partial class App : Application
                 "WhereWindsMeetMidiPlayer");
             Directory.CreateDirectory(logDir);
             var logPath = Path.Combine(logDir, "crash.log");
-            File.WriteAllText(logPath, $"[{DateTime.UtcNow:u}] {source}\n{FormatException(ex)}\n");
+            File.AppendAllText(logPath, $"[{DateTime.UtcNow:u}] {source}\n{FormatException(ex)}\n\n");
         }
         catch
         {

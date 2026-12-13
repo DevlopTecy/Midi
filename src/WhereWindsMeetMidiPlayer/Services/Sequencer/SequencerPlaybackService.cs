@@ -101,9 +101,12 @@ public sealed class SequencerPlaybackService : IDisposable
         PrepareChannels(doc);
 
         var cts = new CancellationTokenSource();
-        _cts = cts;
-        IsPlaying = true;
-        _playTask = Task.Run(() => RunLoopAsync(doc, startTick, cts.Token), cts.Token);
+        lock (_gate)
+        {
+            _cts = cts;
+            IsPlaying = true;
+            _playTask = Task.Run(() => RunLoopAsync(doc, startTick, cts.Token), cts.Token);
+        }
     }
 
     public void Seek(long tick)

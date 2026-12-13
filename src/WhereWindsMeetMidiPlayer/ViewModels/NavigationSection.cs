@@ -9,6 +9,7 @@ public enum NavigationSection
     Community,
     Practice,
     MidiEditor,
+    AudioMicPlayer,
     Favorites,
     History,
     Settings

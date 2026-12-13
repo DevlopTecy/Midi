@@ -654,18 +654,23 @@ public sealed partial class MidiSequencerViewModel : ObservableObject, IDisposab
         if (_selectedNoteIds.Count == 0)
             return;
 
-        PushUndoSnapshot();
-        var newlyAdded = new List<Guid>();
-        long maxEnd = 0;
+        List<SequencerNote> selected;
         lock (Document.Notes)
         {
-            var selected = Document.Notes.Where(n => _selectedNoteIds.Contains(n.Id)).ToList();
-            if (selected.Count == 0)
-                return;
+            selected = Document.Notes.Where(n => _selectedNoteIds.Contains(n.Id)).ToList();
+        }
 
-            var minStart = selected.Min(n => n.StartTick);
-            var span = Math.Max(SnapTicks > 1 ? SnapTicks : 240, selected.Max(n => n.EndTick) - minStart);
+        if (selected.Count == 0)
+            return;
 
+        PushUndoSnapshot();
+        var newlyAdded = new List<Guid>(selected.Count);
+        long maxEnd = 0;
+        var minStart = selected.Min(n => n.StartTick);
+        var span = Math.Max(SnapTicks > 1 ? SnapTicks : 240, selected.Max(n => n.EndTick) - minStart);
+
+        lock (Document.Notes)
+        {
             foreach (var src in selected)
             {
                 var dup = src.Clone(newId: true);
@@ -680,6 +685,7 @@ public sealed partial class MidiSequencerViewModel : ObservableObject, IDisposab
         EnsureMeasureCapacity(maxEnd);
         SetSelection(newlyAdded);
         HasUnsavedChanges = true;
+        RefreshActiveInstrumentsInSong();
         UpdateSummary();
         PersistDraft();
         StatusText = $"Duplicated {newlyAdded.Count} note(s).";
