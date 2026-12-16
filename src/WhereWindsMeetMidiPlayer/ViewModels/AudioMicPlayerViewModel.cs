@@ -26,6 +26,7 @@ public sealed partial class AudioMicPlayerViewModel : ObservableObject, IDisposa
     private readonly DispatcherTimer _meterTimer;
 
     private bool _suppressSave;
+    private bool _isRefreshingDevices;
     private bool _isVisibleSection;
     private bool _isDraggingSeek;
     private bool _disposed;
@@ -33,15 +34,19 @@ public sealed partial class AudioMicPlayerViewModel : ObservableObject, IDisposa
     public ObservableCollection<AudioEndpointOption> VirtualOutputDevices { get; } = [];
     public ObservableCollection<AudioEndpointOption> PhysicalMicrophones { get; } = [];
     public ObservableCollection<AudioEndpointOption> AllRenderDevices { get; } = [];
+    public ObservableCollection<AudioEndpointOption> LoopbackSourceDevices { get; } = [];
     public ObservableCollection<AudioSessionItem> ActiveAudioSessions { get; } = [];
 
     [ObservableProperty] private AudioEndpointOption? _selectedVirtualOutput;
     [ObservableProperty] private AudioEndpointOption? _selectedPhysicalMic;
     [ObservableProperty] private AudioEndpointOption? _selectedMonitorDevice;
+    [ObservableProperty] private AudioEndpointOption? _selectedLoopbackDevice;
     [ObservableProperty] private AudioSessionItem? _selectedAppSession;
 
     [ObservableProperty] private AudioCaptureSourceMode _sourceMode = AudioCaptureSourceMode.AppProcess;
     [ObservableProperty] private VoiceRouteMode _voiceMode = VoiceRouteMode.MusicOnlyReplaceVoice;
+    [ObservableProperty] private AudioMicQualityProfile _qualityProfile = AudioMicQualityProfile.HiFiStereo;
+    [ObservableProperty] private string? _qualityHealthWarning;
 
     [ObservableProperty] private int _musicVolumePercent = 85;
     [ObservableProperty] private int _voiceVolumePercent = 100;
@@ -88,6 +93,7 @@ public sealed partial class AudioMicPlayerViewModel : ObservableObject, IDisposa
             Application.Current?.Dispatcher.BeginInvoke(() =>
             {
                 IsLive = false;
+                RefreshDevicesAndApps();
                 WarningBanner = $"Audio routing stopped: {message}";
                 RefreshStatusLabels();
             });
@@ -159,6 +165,9 @@ public sealed partial class AudioMicPlayerViewModel : ObservableObject, IDisposa
     public bool IsReplaceVoiceMode => VoiceMode == VoiceRouteMode.MusicOnlyReplaceVoice;
     public bool IsMixMode => VoiceMode == VoiceRouteMode.MixMusicAndVoice;
     public bool IsVoiceOnlyMode => VoiceMode == VoiceRouteMode.VoiceOnlyPassthrough;
+    public bool IsHiFiQualityProfile => QualityProfile == AudioMicQualityProfile.HiFiStereo;
+    public bool IsGameVoiceQualityProfile => QualityProfile == AudioMicQualityProfile.GameVoiceOptimized;
+    public bool HasQualityHealthWarning => !string.IsNullOrWhiteSpace(QualityHealthWarning);
 
     public string LiveButtonLabel => IsLive ? "Stop Mic Broadcast" : "Go Live on Mic";
     public string VoiceQuickToggleLabel => VoiceMode == VoiceRouteMode.VoiceOnlyPassthrough
@@ -271,11 +280,18 @@ public sealed partial class AudioMicPlayerViewModel : ObservableObject, IDisposa
     }
 
     [RelayCommand]
+    private void SelectQualityProfile(AudioMicQualityProfile profile)
+    {
+        QualityProfile = profile;
+    }
+
+    [RelayCommand]
     private void RefreshDevicesAndApps()
     {
         var (virtualOuts, allRenders, mics) = _discovery.EnumerateEndpoints();
 
         _suppressSave = true;
+        _isRefreshingDevices = true;
         try
         {
             VirtualOutputDevices.Clear();
@@ -301,7 +317,9 @@ public sealed partial class AudioMicPlayerViewModel : ObservableObject, IDisposa
 
             var savedMicId = _settings.Settings.AudioMicInputDeviceId;
             SelectedPhysicalMic = PhysicalMicrophones.FirstOrDefault(d => d.DeviceId == savedMicId)
-                ?? PhysicalMicrophones.FirstOrDefault(d => d.IsDefault && !string.IsNullOrEmpty(d.DeviceId))
+                ?? PhysicalMicrophones.FirstOrDefault(d => d.IsDefault && !d.IsCaptureLoopback && !string.IsNullOrEmpty(d.DeviceId))
+                ?? PhysicalMicrophones.FirstOrDefault(d => !d.IsCaptureLoopback && !string.IsNullOrEmpty(d.DeviceId))
+                ?? PhysicalMicrophones.FirstOrDefault(d => string.IsNullOrEmpty(d.DeviceId))
                 ?? PhysicalMicrophones.FirstOrDefault();
 
             var savedMonId = _settings.Settings.AudioMicMonitorDeviceId;
@@ -309,11 +327,14 @@ public sealed partial class AudioMicPlayerViewModel : ObservableObject, IDisposa
                 ?? AllRenderDevices.FirstOrDefault(d => d.IsDefault)
                 ?? AllRenderDevices.FirstOrDefault();
 
+            RefreshLoopbackDevicesLocked();
+
             if (AllRenderDevices.Count == 0 && MonitorLocally)
                 MonitorLocally = false;
         }
         finally
         {
+            _isRefreshingDevices = false;
             _suppressSave = false;
         }
 
@@ -325,6 +346,7 @@ public sealed partial class AudioMicPlayerViewModel : ObservableObject, IDisposa
 
         RefreshApps();
         RefreshBluetoothWarning();
+        RefreshQualityHealthWarning();
         RefreshStatusLabels();
     }
 
@@ -413,14 +435,17 @@ public sealed partial class AudioMicPlayerViewModel : ObservableObject, IDisposa
 
         try
         {
-            var loopbackDevId = SelectedMonitorDevice?.DeviceId
-                ?? AllRenderDevices.FirstOrDefault(d => !d.IsVirtualCable && d.IsDefault)?.DeviceId;
+            var loopbackDev = SelectedLoopbackDevice
+                ?? SelectedMonitorDevice
+                ?? AllRenderDevices.FirstOrDefault(d => !d.IsVirtualCable && d.IsDefault)
+                ?? AllRenderDevices.FirstOrDefault(d => !d.IsVirtualCable);
+            var loopbackDevId = loopbackDev?.DeviceId;
 
             if (SourceMode == AudioCaptureSourceMode.SystemLoopback && string.IsNullOrWhiteSpace(loopbackDevId))
             {
                 if (IsLive)
                     StopLive();
-                WarningBanner = "No speakers or headphones detected for System Audio capture. Plug in headphones or switch to Spotify/Browser App or Local File.";
+                WarningBanner = "No playback or loopback interface detected. Plug in speakers/headphones or choose Local File.";
                 return;
             }
 
@@ -439,7 +464,9 @@ public sealed partial class AudioMicPlayerViewModel : ObservableObject, IDisposa
                 routeMode: VoiceMode,
                 musicVolumePercent: MusicVolumePercent,
                 voiceVolumePercent: VoiceVolumePercent,
-                autoDucking: AutoDucking);
+                autoDucking: AutoDucking,
+                loopbackIsCaptureDevice: loopbackDev?.IsCaptureLoopback ?? false,
+                qualityProfile: QualityProfile);
 
             IsLive = true;
             IsLocalPlaying = _router.LocalDeck.IsPlaying;
@@ -581,6 +608,24 @@ public sealed partial class AudioMicPlayerViewModel : ObservableObject, IDisposa
 
     [RelayCommand]
     private void OpenWindowsSoundSettings() => OpenExternalTarget("ms-settings:sound");
+
+    [RelayCommand]
+    private void OpenWindowsRecordingSettings()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "control.exe",
+                Arguments = "mmsys.cpl,,1",
+                UseShellExecute = true
+            });
+        }
+        catch
+        {
+            OpenExternalTarget("ms-settings:sound");
+        }
+    }
 
     private bool CheckCurrentDependencyReady(out string summary)
     {
@@ -885,12 +930,76 @@ else {{ Start-Process explorer.exe -ArgumentList '""{escapedExtract}""' }}
     partial void OnSelectedVirtualOutputChanged(AudioEndpointOption? value)
     {
         OnPropertyChanged(nameof(PairedCaptureDeviceHint));
+        if (!_isRefreshingDevices)
+        {
+            var wasSuppressed = _suppressSave;
+            _suppressSave = true;
+            try
+            {
+                RefreshLoopbackDevicesLocked();
+            }
+            finally
+            {
+                _suppressSave = wasSuppressed;
+            }
+            RefreshQualityHealthWarning();
+        }
+
         if (_suppressSave)
             return;
 
         _settings.Settings.AudioMicVirtualOutputDeviceId = value?.DeviceId;
         _scheduleSettingsSave();
         RefreshStatusLabels();
+        if (IsLive)
+            RestartRoutingSafely();
+    }
+
+    partial void OnSelectedLoopbackDeviceChanged(AudioEndpointOption? value)
+    {
+        RefreshQualityHealthWarning();
+        RefreshStatusLabels();
+        if (_suppressSave)
+            return;
+
+        _settings.Settings.AudioMicLoopbackDeviceId = value?.DeviceId;
+        _scheduleSettingsSave();
+        if (IsLive && SourceMode == AudioCaptureSourceMode.SystemLoopback)
+            RestartRoutingSafely();
+    }
+
+    partial void OnQualityProfileChanged(AudioMicQualityProfile value)
+    {
+        OnPropertyChanged(nameof(IsHiFiQualityProfile));
+        OnPropertyChanged(nameof(IsGameVoiceQualityProfile));
+        ApplyLiveRoutingControls();
+        if (_suppressSave)
+            return;
+
+        _settings.Settings.AudioMicQualityProfile = value;
+        _scheduleSettingsSave();
+    }
+
+    private void RefreshLoopbackDevicesLocked()
+    {
+        var loopbackSources = _discovery.EnumerateLoopbackSources(SelectedVirtualOutput?.DeviceId);
+        LoopbackSourceDevices.Clear();
+        foreach (var d in loopbackSources)
+            LoopbackSourceDevices.Add(d);
+
+        var savedLoopbackId = _settings.Settings.AudioMicLoopbackDeviceId;
+        SelectedLoopbackDevice = LoopbackSourceDevices.FirstOrDefault(d => d.DeviceId == savedLoopbackId)
+            ?? LoopbackSourceDevices.FirstOrDefault(d => d.IsDefault && !d.IsVirtualCable && !d.IsCaptureLoopback)
+            ?? LoopbackSourceDevices.FirstOrDefault();
+    }
+
+    partial void OnQualityHealthWarningChanged(string? value) =>
+        OnPropertyChanged(nameof(HasQualityHealthWarning));
+
+    private void RefreshQualityHealthWarning()
+    {
+        var activeLoopback = SourceMode == AudioCaptureSourceMode.SystemLoopback ? SelectedLoopbackDevice : null;
+        QualityHealthWarning = _discovery.CheckEndpointQualityHealth(SelectedVirtualOutput, activeLoopback);
     }
 
     partial void OnSelectedPhysicalMicChanged(AudioEndpointOption? value)
@@ -933,6 +1042,7 @@ else {{ Start-Process explorer.exe -ArgumentList '""{escapedExtract}""' }}
         OnPropertyChanged(nameof(IsAppSourceMode));
         OnPropertyChanged(nameof(IsSystemLoopbackMode));
         OnPropertyChanged(nameof(IsLocalFileMode));
+        RefreshQualityHealthWarning();
         RefreshStatusLabels();
         if (_suppressSave)
             return;
@@ -1040,7 +1150,7 @@ else {{ Start-Process explorer.exe -ArgumentList '""{escapedExtract}""' }}
 
     private void ApplyLiveRoutingControls()
     {
-        _router.UpdateRoutingControls(VoiceMode, MusicVolumePercent, VoiceVolumePercent, AutoDucking);
+        _router.UpdateRoutingControls(VoiceMode, MusicVolumePercent, VoiceVolumePercent, AutoDucking, QualityProfile);
     }
 
     private void RestartRoutingSafely()
@@ -1091,6 +1201,7 @@ else {{ Start-Process explorer.exe -ArgumentList '""{escapedExtract}""' }}
             VoiceMode = s.AudioMicReplaceVoice ? VoiceRouteMode.MusicOnlyReplaceVoice : VoiceRouteMode.MixMusicAndVoice;
             AutoDucking = s.AudioMicAutoDucking;
             MonitorLocally = s.AudioMicMonitorLocally;
+            QualityProfile = s.AudioMicQualityProfile;
             ToggleHotkeyVk = s.AudioMicToggleHotkeyVk is >= 0x70 and <= 0x7B ? s.AudioMicToggleHotkeyVk : 0x77;
 
             if (!string.IsNullOrWhiteSpace(s.AudioMicLastLocalFilePath) && File.Exists(s.AudioMicLastLocalFilePath))
@@ -1119,7 +1230,9 @@ else {{ Start-Process explorer.exe -ArgumentList '""{escapedExtract}""' }}
                 AudioCaptureSourceMode.AppProcess => SelectedAppSession is not null
                     ? $"Ready to stream {SelectedAppSession.DisplayTitle} directly into {PairedCaptureDeviceHint}."
                     : "Start playing Spotify or YouTube in your browser, then click Refresh Apps.",
-                AudioCaptureSourceMode.SystemLoopback => $"Ready to capture desktop audio into {PairedCaptureDeviceHint}.",
+                AudioCaptureSourceMode.SystemLoopback => SelectedLoopbackDevice is not null
+                    ? $"Ready to capture {SelectedLoopbackDevice.FriendlyName} ({SelectedLoopbackDevice.FormatSummary}) into {PairedCaptureDeviceHint}."
+                    : $"Ready to capture loopback interface into {PairedCaptureDeviceHint}.",
                 AudioCaptureSourceMode.LocalFile => HasLocalFile
                     ? $"Ready to play \"{LocalFileTitle}\" into {PairedCaptureDeviceHint}."
                     : "Choose an audio file to stream through your microphone.",
@@ -1131,7 +1244,7 @@ else {{ Start-Process explorer.exe -ArgumentList '""{escapedExtract}""' }}
         var sourceName = SourceMode switch
         {
             AudioCaptureSourceMode.AppProcess => SelectedAppSession?.DisplayTitle ?? "App Audio",
-            AudioCaptureSourceMode.SystemLoopback => "Desktop Audio",
+            AudioCaptureSourceMode.SystemLoopback => SelectedLoopbackDevice?.FriendlyName ?? "Loopback Audio",
             AudioCaptureSourceMode.LocalFile => LocalFileTitle,
             _ => "Music"
         };

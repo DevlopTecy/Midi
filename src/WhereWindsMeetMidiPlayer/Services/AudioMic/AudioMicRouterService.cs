@@ -21,6 +21,7 @@ public sealed class AudioMicRouterService : IDisposable
 
     private MusicDuckingSampleProvider? _musicDsp;
     private MicVoiceSampleProvider? _micDsp;
+    private GameVoiceMasterSampleProvider? _voiceMasterDsp;
     private OutputMonitorTeeSampleProvider? _outputTee;
 
     private WasapiOut? _virtualOut;
@@ -29,10 +30,12 @@ public sealed class AudioMicRouterService : IDisposable
 
     private string? _lastWarning;
     private bool _isLive;
+    private bool _stoppingIntentionally;
     private bool _disposed;
 
     private AudioCaptureSourceMode _sourceMode = AudioCaptureSourceMode.AppProcess;
     private VoiceRouteMode _voiceRouteMode = VoiceRouteMode.MusicOnlyReplaceVoice;
+    private AudioMicQualityProfile _qualityProfile = AudioMicQualityProfile.HiFiStereo;
     private bool _autoDucking = true;
     private float _musicGain = 0.85f;
     private float _voiceGain = 1.0f;
@@ -50,7 +53,8 @@ public sealed class AudioMicRouterService : IDisposable
         VoiceRouteMode routeMode,
         int musicVolumePercent,
         int voiceVolumePercent,
-        bool autoDucking)
+        bool autoDucking,
+        AudioMicQualityProfile? qualityProfile = null)
     {
         lock (_gate)
         {
@@ -58,6 +62,8 @@ public sealed class AudioMicRouterService : IDisposable
             _musicGain = Math.Clamp(musicVolumePercent, 0, 200) / 100f;
             _voiceGain = Math.Clamp(voiceVolumePercent, 0, 150) / 100f;
             _autoDucking = autoDucking;
+            if (qualityProfile is { } qp)
+                _qualityProfile = qp;
 
             if (_musicDsp is not null)
             {
@@ -71,6 +77,9 @@ public sealed class AudioMicRouterService : IDisposable
                 _micDsp.Gain = _voiceGain;
                 _micDsp.MuteMicToOutput = routeMode == VoiceRouteMode.MusicOnlyReplaceVoice;
             }
+
+            if (_voiceMasterDsp is not null)
+                _voiceMasterDsp.Bypass = _qualityProfile == AudioMicQualityProfile.HiFiStereo;
         }
     }
 
@@ -85,7 +94,9 @@ public sealed class AudioMicRouterService : IDisposable
         VoiceRouteMode routeMode,
         int musicVolumePercent,
         int voiceVolumePercent,
-        bool autoDucking)
+        bool autoDucking,
+        bool loopbackIsCaptureDevice = false,
+        AudioMicQualityProfile qualityProfile = AudioMicQualityProfile.HiFiStereo)
     {
         if (string.IsNullOrWhiteSpace(virtualOutputDeviceId))
             throw new InvalidOperationException("No virtual microphone output device selected (install VB-Audio Virtual Cable first).");
@@ -96,9 +107,11 @@ public sealed class AudioMicRouterService : IDisposable
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
 
+            _stoppingIntentionally = false;
             _lastWarning = null;
             _sourceMode = sourceMode;
             _voiceRouteMode = routeMode;
+            _qualityProfile = qualityProfile;
             _musicGain = Math.Clamp(musicVolumePercent, 0, 200) / 100f;
             _voiceGain = Math.Clamp(voiceVolumePercent, 0, 150) / 100f;
             _autoDucking = autoDucking;
@@ -107,8 +120,12 @@ public sealed class AudioMicRouterService : IDisposable
             {
                 using var enumerator = new MMDeviceEnumerator();
                 var virtualOutDevice = enumerator.GetDevice(virtualOutputDeviceId);
+                var endpointRate = 48000;
+                try { endpointRate = virtualOutDevice.AudioClient.MixFormat.SampleRate; } catch { }
+                var targetFormat = AudioFormatNormalizer.CreateStereoFloatFormat(endpointRate);
+                _localDeck.SetTargetSampleRate(targetFormat.SampleRate);
 
-                var mixer = new MixingSampleProvider(AudioFormatNormalizer.TargetFormat)
+                var mixer = new MixingSampleProvider(targetFormat)
                 {
                     ReadFully = true
                 };
@@ -141,8 +158,8 @@ public sealed class AudioMicRouterService : IDisposable
 
                         var micNormalized = new JitterPrefillSampleProvider(
                             micBuf,
-                            AudioFormatNormalizer.To48kStereo(micBuf.ToSampleProvider()),
-                            prefillMs: 45);
+                            AudioFormatNormalizer.ToTargetStereo(micBuf.ToSampleProvider(), targetFormat.SampleRate),
+                            prefillMs: 40);
                         var micProvider = new MicVoiceSampleProvider(micNormalized)
                         {
                             Gain = _voiceGain,
@@ -175,7 +192,15 @@ public sealed class AudioMicRouterService : IDisposable
                         && targetProcessId is > 0
                         && ProcessLoopbackCapture.IsSupported)
                     {
-                        capture = new ProcessLoopbackCapture(targetProcessId.Value);
+                        capture = new ProcessLoopbackCapture(targetProcessId.Value)
+                        {
+                            WaveFormat = targetFormat
+                        };
+                    }
+                    else if (loopbackIsCaptureDevice && !string.IsNullOrWhiteSpace(loopbackDeviceId))
+                    {
+                        var loopbackCapDev = enumerator.GetDevice(loopbackDeviceId);
+                        capture = new WasapiCapture(loopbackCapDev, useEventSync: true, audioBufferMillisecondsLength: 20);
                     }
                     else
                     {
@@ -190,7 +215,7 @@ public sealed class AudioMicRouterService : IDisposable
 
                     var musicBuf = new BufferedWaveProvider(capture.WaveFormat)
                     {
-                        BufferDuration = TimeSpan.FromMilliseconds(600),
+                        BufferDuration = TimeSpan.FromMilliseconds(500),
                         DiscardOnBufferOverflow = true,
                         ReadFully = true
                     };
@@ -216,8 +241,8 @@ public sealed class AudioMicRouterService : IDisposable
                     _musicBuffer = musicBuf;
                     rawMusicSampleSource = new JitterPrefillSampleProvider(
                         musicBuf,
-                        AudioFormatNormalizer.To48kStereo(musicBuf.ToSampleProvider()),
-                        prefillMs: 75);
+                        AudioFormatNormalizer.ToTargetStereo(musicBuf.ToSampleProvider(), targetFormat.SampleRate),
+                        prefillMs: 55);
                 }
 
                 var musicDsp = new MusicDuckingSampleProvider(
@@ -242,13 +267,13 @@ public sealed class AudioMicRouterService : IDisposable
                         if (!string.Equals(monitorDeviceId, virtualOutputDeviceId, StringComparison.OrdinalIgnoreCase))
                         {
                             var monDev = enumerator.GetDevice(monitorDeviceId);
-                            monBuf = new BufferedWaveProvider(AudioFormatNormalizer.TargetFormat)
+                            monBuf = new BufferedWaveProvider(targetFormat)
                             {
                                 BufferDuration = TimeSpan.FromMilliseconds(240),
                                 DiscardOnBufferOverflow = true,
                                 ReadFully = true
                             };
-                            monOut = new WasapiOut(monDev, AudioClientShareMode.Shared, useEventSync: true, latency: 50);
+                            monOut = new WasapiOut(monDev, AudioClientShareMode.Shared, useEventSync: true, latency: 55);
                             monOut.Init(monBuf);
                         }
                     }
@@ -261,10 +286,28 @@ public sealed class AudioMicRouterService : IDisposable
                     }
                 }
 
-                var outputTee = new OutputMonitorTeeSampleProvider(mixer, monBuf);
-                var virtualOut = new WasapiOut(virtualOutDevice, AudioClientShareMode.Shared, useEventSync: true, latency: 50);
+                var voiceMaster = new GameVoiceMasterSampleProvider(
+                    mixer,
+                    bypass: _qualityProfile == AudioMicQualityProfile.HiFiStereo);
+                var outputTee = new OutputMonitorTeeSampleProvider(voiceMaster, monBuf);
+                var virtualOut = new WasapiOut(virtualOutDevice, AudioClientShareMode.Shared, useEventSync: true, latency: 55);
+                virtualOut.PlaybackStopped += (_, e) =>
+                {
+                    bool intentional;
+                    lock (_gate) intentional = _stoppingIntentionally || !_isLive;
+                    if (intentional)
+                        return;
+
+                    var reason = e.Exception?.Message ?? "Virtual cable stream was reset by Windows (e.g. format changed).";
+                    _ = Task.Run(() =>
+                    {
+                        Stop();
+                        RoutingStoppedUnexpectedly?.Invoke(this, reason);
+                    });
+                };
                 virtualOut.Init(outputTee);
 
+                _voiceMasterDsp = voiceMaster;
                 _outputTee = outputTee;
                 _virtualOut = virtualOut;
                 _monitorBuffer = monBuf;
@@ -317,7 +360,10 @@ public sealed class AudioMicRouterService : IDisposable
         {
             using var enumerator = new MMDeviceEnumerator();
             using var device = enumerator.GetDevice(virtualOutputDeviceId);
-            var tone = new SignalGenerator(48000, 2)
+            var endpointRate = 48000;
+            try { endpointRate = device.AudioClient.MixFormat.SampleRate; } catch { }
+            var format = AudioFormatNormalizer.CreateStereoFloatFormat(endpointRate);
+            var tone = new SignalGenerator(format.SampleRate, format.Channels)
             {
                 Gain = 0.45,
                 Frequency = 440,
@@ -333,6 +379,7 @@ public sealed class AudioMicRouterService : IDisposable
 
     private void CleanupLocked()
     {
+        _stoppingIntentionally = true;
         _isLive = false;
 
         try { _musicCapture?.StopRecording(); } catch { }
@@ -359,6 +406,7 @@ public sealed class AudioMicRouterService : IDisposable
 
         _musicDsp = null;
         _micDsp = null;
+        _voiceMasterDsp = null;
         _outputTee = null;
     }
 

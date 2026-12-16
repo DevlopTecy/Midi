@@ -127,10 +127,14 @@ public partial class MidiSequencerControl : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(MidiSequencerViewModel.PlayheadTick))
+        if (e.PropertyName is nameof(MidiSequencerViewModel.PlayheadTick)
+            or nameof(MidiSequencerViewModel.IsPlaying)
+            or nameof(MidiSequencerViewModel.IsPlayingInGame)
+            or nameof(MidiSequencerViewModel.IsAnyPlaying))
         {
             EnsurePlayheadVisibleIfAutoScroll();
             RulerSurface.InvalidateVisual();
+            KeyboardSurface.InvalidateVisual();
             GridSurface.InvalidateVisual();
         }
         else if (e.PropertyName is nameof(MidiSequencerViewModel.PixelsPerBeat)
@@ -280,7 +284,7 @@ public partial class MidiSequencerControl : UserControl
 
     private void EnsurePlayheadVisibleIfAutoScroll()
     {
-        if (_vm is null || !_vm.IsPlaying || !_vm.IsAutoScrollEnabled || GridScroll.ViewportWidth <= 0)
+        if (_vm is null || !_vm.IsAnyPlaying || !_vm.IsAutoScrollEnabled || GridScroll.ViewportWidth <= 0)
             return;
 
         var playX = TickToX(_vm.PlayheadTick);
@@ -547,6 +551,7 @@ public sealed class SequencerKeyboardSurface : FrameworkElement
 
         var firstRow = Math.Max(0, (int)Math.Floor(VerticalOffset / rowH));
         var lastRow = Math.Min(max - min, (int)Math.Ceiling((VerticalOffset + ActualHeight) / rowH) + 1);
+        var activePlayingNotes = vm.IsAnyPlaying ? vm.GetActivePlayingMidiNotes() : null;
 
         for (var row = firstRow; row <= lastRow; row++)
         {
@@ -556,7 +561,7 @@ public sealed class SequencerKeyboardSurface : FrameworkElement
             var isBlack = IsSharpOrFlat(midi);
 
             Brush fill;
-            if (midi == _pressedNote)
+            if (midi == _pressedNote || (activePlayingNotes?.Contains(midi) ?? false))
                 fill = isBlack ? BlackKeyActive : WhiteKeyActive;
             else if (midi == _hoverNote)
                 fill = isBlack ? BlackKeyHover : WhiteKeyHover;
@@ -734,16 +739,26 @@ public sealed class SequencerGridSurface : FrameworkElement
             ? SequencerThemePalette.Blend(bgDeep, borderCol, 0.25)
             : SequencerThemePalette.Blend(bgDeep, cardBg, 0.35);
         var rowGuideColor = SequencerThemePalette.Blend(rowLightColor, goldCol, 0.09);
+        var activeRowColor = SequencerThemePalette.Blend(rowLightColor, goldCol, 0.16);
+        var activeRowDarkColor = SequencerThemePalette.Blend(rowDarkColor, goldCol, 0.14);
 
         var rowLightBg = SequencerThemePalette.BrushOf(rowLightColor);
         var rowDarkBg = SequencerThemePalette.BrushOf(rowDarkColor);
         var rowGuideTint = SequencerThemePalette.BrushOf(rowGuideColor);
+        var activeRowTint = SequencerThemePalette.BrushOf(activeRowColor);
+        var activeRowDarkTint = SequencerThemePalette.BrushOf(activeRowDarkColor);
         var rowBorderPen = SequencerThemePalette.PenOf(SequencerThemePalette.Blend(borderCol, rowLightColor, 0.45), 0.75);
         var measurePen = SequencerThemePalette.PenOf(SequencerThemePalette.Blend(borderCol, textCol, 0.22), 1.25);
         var beatPen = SequencerThemePalette.PenOf(borderCol, 1.0);
         var snapPen = SequencerThemePalette.PenOf(SequencerThemePalette.Blend(borderCol, rowLightColor, 0.55), 0.75);
         var playheadPen = SequencerThemePalette.PenOf(goldCol, 2.0);
         var selectedNotePen = SequencerThemePalette.PenOf(goldCol, 2.0);
+        var activeNoteColor = isLightTheme ? goldCol : Color.FromRgb(255, 240, 194);
+        var activeNotePen = SequencerThemePalette.PenOf(activeNoteColor, 2.0);
+        var activeNoteGlowBrush = new SolidColorBrush(Color.FromArgb(95, goldCol.R, goldCol.G, goldCol.B));
+        activeNoteGlowBrush.Freeze();
+        var activeNoteFlashBrush = new SolidColorBrush(Color.FromArgb(72, 255, 255, 255));
+        activeNoteFlashBrush.Freeze();
         var noteBorderPen = SequencerThemePalette.PenOf(bgDeep, 1.0);
         var marqueeBrush = new SolidColorBrush(Color.FromArgb(45, goldCol.R, goldCol.G, goldCol.B));
         marqueeBrush.Freeze();
@@ -758,6 +773,9 @@ public sealed class SequencerGridSurface : FrameworkElement
         var rowH = vm.RowHeight;
         var min = vm.MinMidiNote;
         var max = vm.MaxMidiNote;
+        var isAnyPlaying = vm.IsAnyPlaying;
+        var playheadTick = vm.PlayheadTick;
+        var activePlayingNotes = isAnyPlaying ? vm.GetActivePlayingMidiNotes() : null;
 
         // 1. Horizontal Pitch Rows
         var firstRow = Math.Max(0, (int)Math.Floor(viewTop / rowH));
@@ -769,7 +787,10 @@ public sealed class SequencerGridSurface : FrameworkElement
             var y = row * rowH;
             var isBlack = SequencerKeyboardSurface.IsSharpOrFlat(midi);
             var isHighlighted = IsHighlightedByKeyGuide(midi, vm.KeyGuide);
-            var bg = isBlack ? rowDarkBg : (isHighlighted ? rowGuideTint : rowLightBg);
+            var isRowPlaying = activePlayingNotes?.Contains(midi) == true;
+            var bg = isRowPlaying
+                ? (isBlack ? activeRowDarkTint : activeRowTint)
+                : (isBlack ? rowDarkBg : (isHighlighted ? rowGuideTint : rowLightBg));
 
             dc.DrawRectangle(bg, null, new Rect(viewLeft, y, viewRight - viewLeft, rowH));
             dc.DrawLine(rowBorderPen, new Point(viewLeft, y + rowH), new Point(viewRight, y + rowH));
@@ -847,10 +868,28 @@ public sealed class SequencerGridSurface : FrameworkElement
             var inst = SequencerInstrumentCatalog.FindById(note.InstrumentId);
             var (fill, labelBrush) = GetInstrumentBrushes(inst.ColorHex);
             var selected = vm.IsNoteSelected(note.Id);
+            var isPlayingNow = isAnyPlaying
+                && note.StartTick <= playheadTick
+                && note.EndTick > playheadTick
+                && vm.IsInstrumentAudible(note.InstrumentId);
             var rect = new Rect(nx, ny, nw, nh);
             var radius = Math.Min(4, Math.Min(nw, nh) * 0.35);
 
-            dc.DrawRoundedRectangle(fill, selected ? selectedNotePen : (nw < 5 ? null : noteBorderPen), rect, radius, radius);
+            if (isPlayingNow)
+            {
+                var glowRect = new Rect(nx - 2, ny - 1.5, nw + 4, nh + 3);
+                dc.DrawRoundedRectangle(activeNoteGlowBrush, null, glowRect, radius + 1.5, radius + 1.5);
+            }
+
+            dc.DrawRoundedRectangle(
+                fill,
+                isPlayingNow ? activeNotePen : (selected ? selectedNotePen : (nw < 5 ? null : noteBorderPen)),
+                rect,
+                radius,
+                radius);
+
+            if (isPlayingNow)
+                dc.DrawRoundedRectangle(activeNoteFlashBrush, null, rect, radius, radius);
 
             if (nw >= 26 && nh >= 13)
             {

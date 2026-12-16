@@ -16,6 +16,11 @@ public sealed class MidiParserService
             throw new FileNotFoundException("MIDI file not found.", filePath);
 
         var midiFile = MidiFile.Read(filePath, MidiTextEncoding.ReadingSettings);
+        return Parse(midiFile, filePath, ignorePercussion);
+    }
+
+    public MidiParseResult Parse(MidiFile midiFile, string sourcePath, bool ignorePercussion = true)
+    {
         var tempoMap = midiFile.GetTempoMap();
         var trackIndex = 0;
         var notes = new List<NormalizedNote>();
@@ -72,8 +77,8 @@ public sealed class MidiParserService
 
         return new MidiParseResult
         {
-            FilePath = filePath,
-            Title = MidiTitleHelper.ResolveTitle(midiFile, filePath),
+            FilePath = sourcePath,
+            Title = MidiTitleHelper.ResolveTitle(midiFile, sourcePath),
             DurationMs = durationMsTotal,
             BeatsPerMinute = GetInitialBeatsPerMinute(tempoMap),
             Notes = notes
@@ -91,6 +96,11 @@ public sealed class MidiParserService
             return [];
 
         var midiFile = MidiFile.Read(filePath, MidiTextEncoding.ReadingSettings);
+        return GetGuitarToneEvents(midiFile);
+    }
+
+    public List<GuitarToneEvent> GetGuitarToneEvents(MidiFile midiFile)
+    {
         var tempoMap = midiFile.GetTempoMap();
         var events = new List<GuitarToneEvent>();
         var trackIndex = 0;
@@ -132,6 +142,11 @@ public sealed class MidiParserService
             return [];
 
         var midiFile = MidiFile.Read(filePath, MidiTextEncoding.ReadingSettings);
+        return GetTracks(midiFile);
+    }
+
+    public IReadOnlyList<MidiTrackInfo> GetTracks(MidiFile midiFile)
+    {
         var tracks = new List<MidiTrackInfo>();
         var trackIndex = 0;
 

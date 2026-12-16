@@ -219,6 +219,12 @@ public sealed class AppSettings
     /// <summary>Audio Mic Player: optional local monitor render device ID.</summary>
     public string? AudioMicMonitorDeviceId { get; set; }
 
+    /// <summary>Audio Mic Player: playback/loopback device ID captured in Loopback mode.</summary>
+    public string? AudioMicLoopbackDeviceId { get; set; }
+
+    /// <summary>Audio Mic Player: quality mastering mode (HiFiStereo or GameVoiceOptimized).</summary>
+    public AudioMicQualityProfile AudioMicQualityProfile { get; set; } = AudioMicQualityProfile.HiFiStereo;
+
     /// <summary>Audio Mic Player: preferred capture mode (AppProcess, SystemLoopback, LocalFile).</summary>
     public AudioCaptureSourceMode AudioMicSourceMode { get; set; } = AudioCaptureSourceMode.AppProcess;
 

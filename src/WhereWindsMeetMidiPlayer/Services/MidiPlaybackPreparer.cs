@@ -1,3 +1,4 @@
+using Melanchall.DryWetMidi.Core;
 using WhereWindsMeetMidiPlayer.Infrastructure;
 using WhereWindsMeetMidiPlayer.Models;
 
@@ -18,6 +19,29 @@ public sealed class MidiPlaybackPreparer
     {
         var parsed = _midiParser.Parse(filePath);
         var tracks = _midiParser.GetTracks(filePath);
+        var guitarTones = GameProfiles.Current.Monophonic
+            ? _midiParser.GetGuitarToneEvents(filePath)
+            : [];
+        return PrepareParsed(parsed, tracks, guitarTones, request, keyMapping);
+    }
+
+    public MidiPrepareResult Prepare(MidiFile midiFile, string sourceName, MidiPrepareRequest request, KeyMappingService keyMapping)
+    {
+        var parsed = _midiParser.Parse(midiFile, sourceName);
+        var tracks = _midiParser.GetTracks(midiFile);
+        var guitarTones = GameProfiles.Current.Monophonic
+            ? _midiParser.GetGuitarToneEvents(midiFile)
+            : [];
+        return PrepareParsed(parsed, tracks, guitarTones, request, keyMapping);
+    }
+
+    private MidiPrepareResult PrepareParsed(
+        MidiParseResult parsed,
+        IReadOnlyList<MidiTrackInfo> tracks,
+        IReadOnlyList<GuitarToneEvent> guitarToneEvents,
+        MidiPrepareRequest request,
+        KeyMappingService keyMapping)
+    {
         var notes = FilterTracks(parsed.Notes, request.TrackIndex, request.MutedTracks);
 
         // FFXIV-only pass (WWM untouched), all of it before transpose so detection scores only
@@ -75,7 +99,7 @@ public sealed class MidiPlaybackPreparer
         // FFXIV electric guitar: weave tone-change events (program changes 27–31) into the
         // schedule so the engine fires them in time — before any note at the same instant.
         if (GameProfiles.Current.Monophonic)
-            schedule = MergeGuitarTones(schedule, filePath, request);
+            schedule = MergeGuitarTones(schedule, guitarToneEvents, request);
 
         return new MidiPrepareResult
         {
@@ -88,12 +112,12 @@ public sealed class MidiPlaybackPreparer
         };
     }
 
-    private List<ScheduledNote> MergeGuitarTones(
-        List<ScheduledNote> schedule, string filePath, MidiPrepareRequest request)
+    private static List<ScheduledNote> MergeGuitarTones(
+        List<ScheduledNote> schedule, IReadOnlyList<GuitarToneEvent> guitarToneEvents, MidiPrepareRequest request)
     {
         var tones = new List<ScheduledNote>();
         var lastTone = -1;
-        foreach (var tone in _midiParser.GetGuitarToneEvents(filePath))
+        foreach (var tone in guitarToneEvents)
         {
             if (request.TrackIndex >= 0 && tone.TrackIndex != request.TrackIndex)
                 continue;

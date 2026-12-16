@@ -14,15 +14,35 @@ public enum VoiceRouteMode
     VoiceOnlyPassthrough
 }
 
+public enum AudioMicQualityProfile
+{
+    HiFiStereo,
+    GameVoiceOptimized
+}
+
 public sealed record AudioEndpointOption(
     string DeviceId,
     string FriendlyName,
     bool IsVirtualCable,
-    bool IsDefault)
+    bool IsDefault,
+    int SampleRate = 48000,
+    int Channels = 2,
+    int BitsPerSample = 32,
+    bool IsCaptureLoopback = false)
 {
-    public string DisplayLabel => IsVirtualCable
-        ? $"{FriendlyName} (Virtual)"
-        : (IsDefault ? $"{FriendlyName} (Default)" : FriendlyName);
+    public string FormatSummary => SampleRate > 0
+        ? $"{SampleRate / 1000.0:0.#} kHz · {Channels}ch"
+        : string.Empty;
+
+    public string DisplayLabel => string.IsNullOrWhiteSpace(DeviceId)
+        ? FriendlyName
+        : IsCaptureLoopback
+            ? $"{FriendlyName} (Loopback · {FormatSummary})"
+            : IsVirtualCable
+                ? $"{FriendlyName} (Virtual · {FormatSummary})"
+                : (IsDefault
+                    ? $"{FriendlyName} (Default · {FormatSummary})"
+                    : $"{FriendlyName} ({FormatSummary})");
 
     public override string ToString() => DisplayLabel;
 }

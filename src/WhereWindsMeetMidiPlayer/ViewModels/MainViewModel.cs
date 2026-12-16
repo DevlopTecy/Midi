@@ -20,6 +20,7 @@ using WhereWindsMeetMidiPlayer.Models;
 using WhereWindsMeetMidiPlayer.Services;
 using WhereWindsMeetMidiPlayer.Services.Audio;
 using WhereWindsMeetMidiPlayer.Services.Discord;
+using WhereWindsMeetMidiPlayer.Services.Sequencer;
 
 namespace WhereWindsMeetMidiPlayer.ViewModels;
 
@@ -293,6 +294,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private int _playlistLoadGeneration;
     private HashSet<string> _favoritePathSet = new(StringComparer.OrdinalIgnoreCase);
     private bool _suppressAutoSave;
+    private bool _isPlayingFromSequencer;
+    private bool _sequencerScheduleActive;
     private CancellationTokenSource? _autoSaveDebounce;
     private DispatcherTimer? _autoAdvanceTimer;
     private DispatcherTimer? _stoppedRecommendationTimer;
@@ -897,7 +900,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Sequencer = new MidiSequencerViewModel(_midiSoundEngine, HandleSequencerExportToLibrary);
         Sequencer.SetHostCallbacks(
             HandleSequencerExportToLibrary,
-            () => (LibrarySongs.ToList(), QueueSongs.Concat(PlaylistSongs).GroupBy(s => s.FilePath, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList(), FavoriteSongs.ToList()));
+            () => (LibrarySongs.ToList(), QueueSongs.Concat(PlaylistSongs).GroupBy(s => s.FilePath, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).ToList(), FavoriteSongs.ToList()),
+            PlaySequencerDocumentInGameAsync,
+            StopSequencerGamePlaybackFromSequencer,
+            SeekSequencerInGamePlaybackMs);
         Sequencer.FullscreenExpandChanged += _ => OnPropertyChanged(nameof(ShowSidebar));
 
         AudioMic = new AudioMicPlayerViewModel(_settings, () => ScheduleSettingsSave());
@@ -969,7 +975,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _playback.PlaybackCompleted += (_, _) => UiDispatcher.Post(OnPlaybackCompleted);
         _playback.StateChanged += (_, state) => UiDispatcher.Post(() =>
         {
-            if (_suppressPlaybackUi)
+            if (_suppressPlaybackUi || _isPlayingFromSequencer)
                 return;
 
             IsPlaying = state == PlaybackState.Playing;
@@ -983,7 +989,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _globalHotkey = new GlobalPlaybackHotkeyService(
             _gameWindow,
             IsPlaybackHotkeyContextActive,
-            () => _nowPlaying is not null &&
+            () => (_nowPlaying is not null || _isPlayingFromSequencer) &&
                   _playback.State is PlaybackState.Playing or PlaybackState.Paused,
             () => PlayPauseCommand.Execute(null),
             () => StopCommand.Execute(null),
@@ -4138,6 +4144,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task PlayPause()
     {
+        if (_isPlayingFromSequencer)
+        {
+            Stop();
+            return;
+        }
+
         if (_playback.State == PlaybackState.Playing)
         {
             _playback.Pause();
@@ -4147,6 +4159,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (_playback.State == PlaybackState.Paused)
         {
             ResumePlayback();
+            return;
+        }
+
+        if (_sequencerScheduleActive && _nowPlaying is not null)
+        {
+            await StartSongAsync(_nowPlaying);
             return;
         }
 
@@ -4381,13 +4399,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void Stop()
     {
+        var wasSequencerGame = _isPlayingFromSequencer;
+        _isPlayingFromSequencer = false;
         CancelAutoAdvanceTimer();
         _songPreparedNotStarted = false;
         _playback.Stop();
         FinalizeHistory(PlaybackStatus.Stopped);
         IsPlaying = false;
         RefreshPlayPauseUi();
-        if (HasNowPlaying)
+        if (wasSequencerGame)
+            Sequencer.NotifyGamePlaybackStopped();
+        else if (HasNowPlaying)
             StartStoppedRecommendationCooldown();
     }
 
@@ -4501,6 +4523,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
                 _suppressPlaybackUi = true;
                 _songPreparedNotStarted = false;
+                _isPlayingFromSequencer = false;
+                _sequencerScheduleActive = false;
+                Sequencer.NotifyGamePlaybackStopped();
                 CancelStoppedRecommendationCooldown();
                 _playback.Stop();
                 FinalizeHistory(PlaybackStatus.Stopped);
@@ -4792,26 +4817,36 @@ public partial class MainViewModel : ObservableObject, IDisposable
             await PlaySongFromListAsync(item.LibrarySong, ActivePlaybackList.Library, startPlayback: true);
     }
 
-    private Task<MidiPrepareResult> PrepareSongOnBackgroundAsync(Song song) =>
-        Task.Run(() => _midiPlaybackPreparer.Prepare(
-            song.FilePath,
-            new MidiPrepareRequest
-            {
-                SmartTranspose = SmartTranspose,
-                StrictNoteRange = StrictNoteRange,
-                OctaveShift = PlaybackOctaveShift,
-                TrackIndex = -1,
-                MutedTracks = GetMutedTrackIndexes(),
-                MappingMode = SelectedNoteMappingMode?.Mode ?? NoteMappingMode.Chromatic36,
-                PhraseFold = PlaybackPhraseFold,
-                ChordRollDelayMs = ChordRollDelayMs,
-                NoteDelayMs = NoteDelayMs,
-                FfxivChordAlignWindowMs = Math.Clamp(_settings.Settings.FfxivChordAlignWindowMs, 0, 200),
-                FfxivChordReduction = _settings.Settings.FfxivChordReduction,
-                FfxivTrackOctaveSuffix = _settings.Settings.FfxivTrackOctaveSuffix,
-                FfxivMinNoteSpacingMs = Math.Clamp(_settings.Settings.FfxivMinNoteSpacingMs, 0, 200)
-            },
-            _keyMapping));
+    private MidiPrepareRequest CreateMidiPrepareRequest() => new()
+    {
+        SmartTranspose = SmartTranspose,
+        StrictNoteRange = StrictNoteRange,
+        OctaveShift = PlaybackOctaveShift,
+        TrackIndex = -1,
+        MutedTracks = GetMutedTrackIndexes(),
+        MappingMode = SelectedNoteMappingMode?.Mode ?? NoteMappingMode.Chromatic36,
+        PhraseFold = PlaybackPhraseFold,
+        ChordRollDelayMs = ChordRollDelayMs,
+        NoteDelayMs = NoteDelayMs,
+        FfxivChordAlignWindowMs = Math.Clamp(_settings.Settings.FfxivChordAlignWindowMs, 0, 200),
+        FfxivChordReduction = _settings.Settings.FfxivChordReduction,
+        FfxivTrackOctaveSuffix = _settings.Settings.FfxivTrackOctaveSuffix,
+        FfxivMinNoteSpacingMs = Math.Clamp(_settings.Settings.FfxivMinNoteSpacingMs, 0, 200)
+    };
+
+    private Task<MidiPrepareResult> PrepareSongOnBackgroundAsync(Song song)
+    {
+        var request = CreateMidiPrepareRequest();
+        return Task.Run(() => _midiPlaybackPreparer.Prepare(song.FilePath, request, _keyMapping));
+    }
+
+    public MidiPrepareResult PrepareSequencerDocumentForGame(MidiSequenceDocument doc)
+    {
+        var request = CreateMidiPrepareRequest();
+        var midiFile = MidiSequenceSerializer.BuildMidiFile(doc);
+        var sourceName = string.IsNullOrWhiteSpace(doc.Title) ? "Untitled.mid" : doc.Title.Trim() + ".mid";
+        return _midiPlaybackPreparer.Prepare(midiFile, sourceName, request, _keyMapping);
+    }
 
     private async Task ReprepareCurrentSongScheduleAsync()
     {
@@ -6652,6 +6687,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void OnPlaybackCompleted()
     {
+        if (_isPlayingFromSequencer)
+        {
+            StopSequencerGamePlaybackCore(stopEngine: false, statusText: "Finished playing sequence in game.");
+            return;
+        }
+
         CancelAutoAdvanceTimer();
         FinalizeHistory(PlaybackStatus.Completed);
         IsPlaying = false;
@@ -6755,6 +6796,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void OnUiTimerTick(object? sender, EventArgs e)
     {
+        if (_isPlayingFromSequencer)
+            return;
+
         var active = _playback.State is PlaybackState.Playing or PlaybackState.Paused;
         _uiTimer.Interval = active
             ? TimeSpan.FromMilliseconds(100)
@@ -8031,6 +8075,135 @@ public partial class MainViewModel : ObservableObject, IDisposable
         SelectedLibrarySong = song;
         Navigate(NavigationSection.Library);
         _ = PlaySongFromListAsync(song, ActivePlaybackList.Library, startPlayback: startGamePlay);
+    }
+
+    private async Task<bool> PlaySequencerDocumentInGameAsync(MidiSequenceDocument doc, long startTick)
+    {
+        try
+        {
+            await UiDispatcher.RunAsync(() =>
+            {
+                if (IsLiveMidiEnabled)
+                    DisableLiveMidiForFilePlayback();
+
+                _suppressPlaybackUi = true;
+                _songPreparedNotStarted = false;
+                _isPlayingFromSequencer = false;
+                CancelStoppedRecommendationCooldown();
+                CancelAutoAdvanceTimer();
+                _playback.Stop();
+                FinalizeHistory(PlaybackStatus.Stopped);
+                IsPlaying = false;
+                RefreshPlayPauseUi();
+            }).ConfigureAwait(false);
+
+            var prepared = await Task.Run(() => PrepareSequencerDocumentForGame(doc)).ConfigureAwait(false);
+            if (prepared.Schedule.Count == 0)
+            {
+                await UiDispatcher.RunAsync(() =>
+                {
+                    _suppressPlaybackUi = false;
+                    DebraDialogs.Warning(
+                        "Cannot play in game",
+                        $"No playable notes ({_keyMapping.MappedNoteCount} keys in layout).\n\n" +
+                        $"• Settings → pick layout \"{GameProfiles.Current.DefaultKeyMapDisplayName}\"\n" +
+                        $"• Enable Smart Transpose if notes are outside " +
+                        $"{NoteNames.FromMidiNumber(NoteNames.MinGameNote)}–{NoteNames.FromMidiNumber(NoteNames.MaxGameNote)}");
+                }).ConfigureAwait(false);
+                return false;
+            }
+
+            if (!await PrepareGameConnectionAsync().ConfigureAwait(false))
+            {
+                await UiDispatcher.RunAsync(() => _suppressPlaybackUi = false).ConfigureAwait(false);
+                return false;
+            }
+
+            await MaybeOpenFfxivInstrumentAsync().ConfigureAwait(false);
+
+            var started = false;
+            await UiDispatcher.RunAsync(() =>
+            {
+                try
+                {
+                    if (SelectedSection != NavigationSection.MidiEditor)
+                        return;
+
+                    var effectiveBpm = MidiSequencerViewModel.GetEffectiveBpm(doc.Bpm);
+                    var startMs = MidiSequencerViewModel.TickToMs(startTick, effectiveBpm);
+                    if (prepared.Parsed.DurationMs > 0 && startMs >= prepared.Parsed.DurationMs)
+                    {
+                        startMs = 0;
+                        Sequencer.SeekToTick(0);
+                    }
+
+                    _sequencerScheduleActive = true;
+                    _isPlayingFromSequencer = true;
+                    _playback.LoadSchedule(prepared.Schedule, prepared.Parsed.DurationMs);
+                    if (startMs > 0)
+                        _playback.SeekToMs(startMs);
+                    _playback.SetTempoMultiplier(1.0);
+                    _input.ResetDiagnostics();
+
+                    _playback.PlayFromCurrentPosition(
+                        NoteDelayMs,
+                        ChordRollDelayMs,
+                        _settings.Settings.MinKeyPressDurationMs,
+                        _settings.Settings.IdenticalKeyGapMs);
+
+                    Sequencer.NotifyGamePlaybackStarted(() => _playback.CurrentPositionMs, effectiveBpm);
+                    Sequencer.StatusText = $"Playing \"{doc.Title}\" in {TargetProcessName} (live note tracking active).";
+                    started = true;
+                }
+                finally
+                {
+                    _suppressPlaybackUi = false;
+                }
+            }).ConfigureAwait(false);
+
+            return started;
+        }
+        catch (Exception ex)
+        {
+            AppPaths.WriteDiagnosticLog("sequencer-play-game", ex);
+            await UiDispatcher.RunAsync(() =>
+            {
+                _suppressPlaybackUi = false;
+                StopSequencerGamePlaybackCore(stopEngine: true, statusText: $"Play in game failed: {ex.Message}");
+            }).ConfigureAwait(false);
+            return false;
+        }
+    }
+
+    private void StopSequencerGamePlaybackFromSequencer() =>
+        StopSequencerGamePlaybackCore(stopEngine: true, statusText: "Stopped game playback.");
+
+    private void StopSequencerGamePlaybackCore(bool stopEngine, string? statusText = null)
+    {
+        var wasPlaying = _isPlayingFromSequencer;
+        _isPlayingFromSequencer = false;
+        if (stopEngine)
+            _playback.Stop();
+        IsPlaying = false;
+        RefreshPlayPauseUi();
+        Sequencer.NotifyGamePlaybackStopped();
+        if (wasPlaying && !string.IsNullOrWhiteSpace(statusText))
+            Sequencer.StatusText = statusText;
+    }
+
+    private void SeekSequencerInGamePlaybackMs(long targetMs)
+    {
+        if (!_isPlayingFromSequencer || _playback.TotalDurationMs <= 0)
+            return;
+
+        var clamped = Math.Clamp(targetMs, 0, Math.Max(0, _playback.TotalDurationMs));
+        _playback.SeekToMs(clamped);
+        _playback.SetTempoMultiplier(1.0);
+        _playback.PlayFromCurrentPosition(
+            NoteDelayMs,
+            ChordRollDelayMs,
+            _settings.Settings.MinKeyPressDurationMs,
+            _settings.Settings.IdenticalKeyGapMs);
     }
 
     public void Dispose()

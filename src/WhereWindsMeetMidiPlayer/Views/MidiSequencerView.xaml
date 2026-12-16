@@ -345,8 +345,20 @@
                             Command="{Binding OpenAppImportModalCommand}" ToolTip="Import song from Library, Playlists, or Favorites" Margin="0,2,4,2"/>
                     <Button Style="{StaticResource Button.Ghost}" Height="26" Padding="8,0" Content="Export..." FontSize="11"
                             Command="{Binding OpenExportModalCommand}" ToolTip="Save to Debra Library or Computer (Ctrl+S)" Margin="0,2,4,2"/>
-                    <Button Style="{StaticResource Button.Gold}" Height="26" Padding="10,0" Content="▶ Play in Game" FontSize="11"
-                            Command="{Binding SaveAndPlayInGameCommand}" ToolTip="Export &amp; play in Debra player" Margin="0,2,6,2"/>
+                    <Button Height="26" Padding="10,0" Content="{Binding PlayInGameButtonText}" FontSize="11"
+                            Command="{Binding TogglePlayInGameCommand}"
+                            ToolTip="Play this sequence directly in game from playhead (with live note tracking)" Margin="0,2,6,2">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource Button.Gold}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsPlayingInGame}" Value="True">
+                                        <Setter Property="Background" Value="#DC2626"/>
+                                        <Setter Property="Foreground" Value="#FFFFFF"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
 
                     <!-- ? Shortcuts / Expand Workspace / More Tools -->
                     <Button Style="{StaticResource Button.Icon.Small}" Width="26" Height="26" Content="?" FontSize="12" FontWeight="Bold"

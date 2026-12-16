@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows.Input;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
@@ -28,6 +29,13 @@ public sealed partial class MidiSequencerViewModel : ObservableObject, IDisposab
     private List<SequencerNote> _clipboard = [];
     private Action<string, bool>? _exportToLibraryCallback;
     private Func<(IReadOnlyList<Song> Library, IReadOnlyList<Song> Playlist, IReadOnlyList<Song> Favorites)>? _appSongsProvider;
+    private Func<MidiSequenceDocument, long, Task<bool>>? _playInGameCallback;
+    private Action? _stopInGameCallback;
+    private Action<long>? _seekInGameCallback;
+    private Func<long>? _gamePositionMsProvider;
+    private DispatcherTimer? _gameTrackTimer;
+    private double _gamePlaybackBpm = 110;
+    private bool _isStartingGamePlay;
     private bool _suppressDraftSave;
 
     public MidiSequenceDocument Document { get; private set; } = new();
@@ -75,7 +83,14 @@ public sealed partial class MidiSequencerViewModel : ObservableObject, IDisposab
     [ObservableProperty] private SequencerGridSnap _gridSnap = SequencerGridSnap.Quarter;
     [ObservableProperty] private SequencerTimeSignature _timeSignature = SequencerTimeSignature.FourFour;
     [ObservableProperty] private SequencerKeyGuideMode _keyGuide = SequencerKeyGuideMode.WhereWindsMeet36;
-    [ObservableProperty] private bool _isPlaying;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAnyPlaying))]
+    private bool _isPlaying;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAnyPlaying))]
+    [NotifyPropertyChangedFor(nameof(PlayInGameButtonText))]
+    private bool _isPlayingInGame;
     [ObservableProperty] private bool _isLoopEnabled = true;
     [ObservableProperty] private bool _isMetronomeEnabled;
     [ObservableProperty] private bool _isAutoScrollEnabled = true;
@@ -108,6 +123,8 @@ public sealed partial class MidiSequencerViewModel : ObservableObject, IDisposab
     public int MinMidiNote => IsFull88KeyRange ? 21 : 36;  // A0 vs C2
     public int MaxMidiNote => IsFull88KeyRange ? 108 : 95; // C8 vs B7
 
+    public bool IsAnyPlaying => IsPlaying || IsPlayingInGame;
+    public string PlayInGameButtonText => IsPlayingInGame ? "⏹ Stop Game" : "▶ Play in Game";
     public bool IsDrawTool => ActiveTool == SequencerTool.Draw;
     public bool IsSelectTool => ActiveTool == SequencerTool.Select;
     public bool IsEraseTool => ActiveTool == SequencerTool.Erase;
@@ -146,10 +163,113 @@ public sealed partial class MidiSequencerViewModel : ObservableObject, IDisposab
 
     public void SetHostCallbacks(
         Action<string, bool> exportToLibraryCallback,
-        Func<(IReadOnlyList<Song> Library, IReadOnlyList<Song> Playlist, IReadOnlyList<Song> Favorites)> appSongsProvider)
+        Func<(IReadOnlyList<Song> Library, IReadOnlyList<Song> Playlist, IReadOnlyList<Song> Favorites)> appSongsProvider,
+        Func<MidiSequenceDocument, long, Task<bool>>? playInGameCallback = null,
+        Action? stopInGameCallback = null,
+        Action<long>? seekInGameCallback = null)
     {
         _exportToLibraryCallback = exportToLibraryCallback;
         _appSongsProvider = appSongsProvider;
+        _playInGameCallback = playInGameCallback;
+        _stopInGameCallback = stopInGameCallback;
+        _seekInGameCallback = seekInGameCallback;
+    }
+
+    public static double GetEffectiveBpm(double bpm)
+    {
+        var clamped = Math.Clamp(bpm, 30, 320);
+        var usPerQuarter = (long)Math.Round(60_000_000.0 / clamped);
+        return 60_000_000.0 / usPerQuarter;
+    }
+
+    public static long TickToMs(long tick, double bpm) =>
+        (long)Math.Round(Math.Max(0, tick) * 60_000.0 / (GetEffectiveBpm(bpm) * MidiSequenceDocument.DefaultPpqn));
+
+    public static long MsToTick(long ms, double bpm) =>
+        (long)Math.Round(Math.Max(0, ms) * (GetEffectiveBpm(bpm) * MidiSequenceDocument.DefaultPpqn) / 60_000.0);
+
+    public void NotifyGamePlaybackStarted(Func<long> positionMsProvider, double effectiveBpm)
+    {
+        StopGameTrackTimer();
+        _gamePositionMsProvider = positionMsProvider;
+        _gamePlaybackBpm = Math.Clamp(effectiveBpm, 30, 320);
+        IsPlayingInGame = true;
+
+        _gameTrackTimer = new DispatcherTimer(DispatcherPriority.Render)
+        {
+            Interval = TimeSpan.FromMilliseconds(16)
+        };
+        _gameTrackTimer.Tick += OnGameTrackTimerTick;
+        _gameTrackTimer.Start();
+        OnGameTrackTimerTick(this, EventArgs.Empty);
+        CanvasRedrawRequested?.Invoke();
+    }
+
+    public void NotifyGamePlaybackStopped()
+    {
+        StopGameTrackTimer();
+        _gamePositionMsProvider = null;
+        if (IsPlayingInGame)
+        {
+            IsPlayingInGame = false;
+            CanvasRedrawRequested?.Invoke();
+        }
+    }
+
+    public bool IsInstrumentAudible(string instrumentId)
+    {
+        var anySolo = Document.ChannelStates.Values.Any(c => c.IsSolo);
+        Document.ChannelStates.TryGetValue(instrumentId, out var state);
+        if (state?.IsMuted == true)
+            return false;
+        if (anySolo && state is not { IsSolo: true })
+            return false;
+        return true;
+    }
+
+    public HashSet<int> GetActivePlayingMidiNotes()
+    {
+        var active = new HashSet<int>();
+        if (!IsAnyPlaying)
+            return active;
+
+        var tick = PlayheadTick;
+        var anySolo = Document.ChannelStates.Values.Any(c => c.IsSolo);
+        lock (Document.Notes)
+        {
+            foreach (var note in Document.Notes)
+            {
+                if (note.StartTick > tick || note.EndTick <= tick)
+                    continue;
+                Document.ChannelStates.TryGetValue(note.InstrumentId, out var state);
+                if (state?.IsMuted == true || (anySolo && state is not { IsSolo: true }))
+                    continue;
+                active.Add(note.MidiNote);
+            }
+        }
+        return active;
+    }
+
+    private void NotifyGameTrackTick() => OnGameTrackTimerTick(this, EventArgs.Empty);
+
+    private void OnGameTrackTimerTick(object? sender, EventArgs e)
+    {
+        if (!IsPlayingInGame || _gamePositionMsProvider is null)
+            return;
+
+        var ms = Math.Max(0, _gamePositionMsProvider());
+        var tick = MsToTick(ms, _gamePlaybackBpm);
+        if (tick != PlayheadTick)
+            PlayheadTick = tick;
+    }
+
+    private void StopGameTrackTimer()
+    {
+        if (_gameTrackTimer is null)
+            return;
+        _gameTrackTimer.Stop();
+        _gameTrackTimer.Tick -= OnGameTrackTimerTick;
+        _gameTrackTimer = null;
     }
 
     private void LoadInitialDraft()
@@ -543,6 +663,8 @@ public sealed partial class MidiSequencerViewModel : ObservableObject, IDisposab
         var clean = Math.Max(0, tick);
         PlayheadTick = clean;
         _playback.Seek(clean);
+        if (IsPlayingInGame && _seekInGameCallback is not null)
+            _seekInGameCallback(TickToMs(clean, _gamePlaybackBpm));
         CanvasRedrawRequested?.Invoke();
     }
 
@@ -568,7 +690,7 @@ public sealed partial class MidiSequencerViewModel : ObservableObject, IDisposab
     [RelayCommand]
     private void TogglePlayStop()
     {
-        if (IsPlaying)
+        if (IsAnyPlaying)
         {
             StopPlayback();
             return;
@@ -579,12 +701,59 @@ public sealed partial class MidiSequencerViewModel : ObservableObject, IDisposab
         _playback.Play(Document, PlayheadTick, IsLoopEnabled, IsMetronomeEnabled);
     }
 
+    [RelayCommand]
+    private async Task TogglePlayInGame()
+    {
+        if (IsPlayingInGame)
+        {
+            StopPlayback();
+            return;
+        }
+
+        if (_isStartingGamePlay || _playInGameCallback is null)
+            return;
+
+        if (Document.Notes.Count == 0)
+        {
+            StatusText = "Add at least one note before playing in game.";
+            return;
+        }
+
+        if (IsPlaying || _playback.IsPlaying)
+        {
+            _playback.Stop(resetToZero: false);
+            IsPlaying = false;
+        }
+
+        _isStartingGamePlay = true;
+        StatusText = "Preparing sequence for game playback...";
+        try
+        {
+            var started = await _playInGameCallback(Document, PlayheadTick);
+            if (!started && !IsPlayingInGame)
+                StatusText = "Play in game cancelled or no playable notes found.";
+        }
+        finally
+        {
+            _isStartingGamePlay = false;
+        }
+    }
+
     public void StopPlayback()
     {
-        if (!IsPlaying && !_playback.IsPlaying)
+        var wasInGame = IsPlayingInGame;
+        if (!IsPlaying && !_playback.IsPlaying && !wasInGame)
             return;
+
         _playback.Stop(resetToZero: false);
         IsPlaying = false;
+        StopGameTrackTimer();
+        _gamePositionMsProvider = null;
+        if (wasInGame)
+        {
+            IsPlayingInGame = false;
+            _stopInGameCallback?.Invoke();
+        }
         CanvasRedrawRequested?.Invoke();
     }
 
@@ -1502,5 +1671,9 @@ public sealed partial class MidiSequencerViewModel : ObservableObject, IDisposab
         return string.IsNullOrWhiteSpace(clean) ? "Untitled" : clean;
     }
 
-    public void Dispose() => _playback.Dispose();
+    public void Dispose()
+    {
+        StopGameTrackTimer();
+        _playback.Dispose();
+    }
 }

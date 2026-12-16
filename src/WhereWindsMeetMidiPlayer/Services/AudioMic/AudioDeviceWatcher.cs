@@ -9,6 +9,9 @@ namespace WhereWindsMeetMidiPlayer.Services.AudioMic;
 /// </summary>
 public sealed class AudioDeviceWatcher : IMMNotificationClient, IDisposable
 {
+    // PKEY_AudioEngine_DeviceFormat {F19F064D-082C-4E27-BC73-6882A1BB8E4C}, pid=0
+    private static readonly Guid DeviceFormatPropertySetId = new("F19F064D-082C-4E27-BC73-6882A1BB8E4C");
+
     private readonly Action _onChanged;
     private readonly object _gate = new();
     private MMDeviceEnumerator? _enumerator;
@@ -40,7 +43,8 @@ public sealed class AudioDeviceWatcher : IMMNotificationClient, IDisposable
 
     public void OnPropertyValueChanged(string pwstrDeviceId, PropertyKey key)
     {
-        // Ignore high-frequency property churn.
+        if (key.formatId == DeviceFormatPropertySetId && key.propertyId == 0)
+            ScheduleNotify();
     }
 
     private void ScheduleNotify()

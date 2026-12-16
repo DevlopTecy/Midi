@@ -16,12 +16,8 @@ public static class MidiSequenceSerializer
     private const int PercussionChannel = 9;
     private static readonly int[] MelodicChannels = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15];
 
-    public static void ExportToMidi(MidiSequenceDocument doc, string filePath)
+    public static MidiFile BuildMidiFile(MidiSequenceDocument doc)
     {
-        var dir = Path.GetDirectoryName(filePath);
-        if (!string.IsNullOrWhiteSpace(dir))
-            Directory.CreateDirectory(dir);
-
         var bpm = Math.Clamp(doc.Bpm, 30, 320);
         var usPerQuarter = (long)Math.Round(60_000_000.0 / bpm);
 
@@ -95,7 +91,16 @@ public static class MidiSequenceSerializer
             midiFile.Chunks.Add(trackChunk);
         }
 
-        midiFile.Write(filePath, overwriteFile: true);
+        return midiFile;
+    }
+
+    public static void ExportToMidi(MidiSequenceDocument doc, string filePath)
+    {
+        var dir = Path.GetDirectoryName(filePath);
+        if (!string.IsNullOrWhiteSpace(dir))
+            Directory.CreateDirectory(dir);
+
+        BuildMidiFile(doc).Write(filePath, overwriteFile: true);
     }
 
     public static MidiSequenceDocument ImportFromMidi(string filePath)

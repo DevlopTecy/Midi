@@ -88,11 +88,16 @@ public sealed class AudioSessionDiscoveryService
                 {
                     var name = device.FriendlyName;
                     var isVirtual = IsVirtualRenderDevice(name);
+                    var (rate, ch, bits) = TryGetMixFormat(device);
                     var option = new AudioEndpointOption(
                         device.ID,
                         name,
                         isVirtual,
-                        string.Equals(device.ID, defaultRenderId, StringComparison.OrdinalIgnoreCase));
+                        string.Equals(device.ID, defaultRenderId, StringComparison.OrdinalIgnoreCase),
+                        rate,
+                        ch,
+                        bits,
+                        IsCaptureLoopback: false);
                     allOutputs.Add(option);
                     if (isVirtual)
                         virtualOutputs.Add(option);
@@ -104,14 +109,21 @@ public sealed class AudioSessionDiscoveryService
                 using (device)
                 {
                     var name = device.FriendlyName;
-                    if (IsVirtualCaptureLoopback(name))
+                    // Always exclude VB-Cable output from selectable mics to prevent instant self-feedback.
+                    if (IsCableOutputDevice(name))
                         continue;
 
+                    var (rate, ch, bits) = TryGetMixFormat(device);
+                    var isLoopbackCap = IsVirtualCaptureLoopback(name);
                     mics.Add(new AudioEndpointOption(
                         device.ID,
                         name,
                         IsVirtualCable: false,
-                        string.Equals(device.ID, defaultCaptureId, StringComparison.OrdinalIgnoreCase)));
+                        string.Equals(device.ID, defaultCaptureId, StringComparison.OrdinalIgnoreCase),
+                        rate,
+                        ch,
+                        bits,
+                        IsCaptureLoopback: isLoopbackCap));
                 }
             }
         }
@@ -121,7 +133,8 @@ public sealed class AudioSessionDiscoveryService
         }
 
         var orderedVirtual = virtualOutputs
-            .OrderByDescending(d => d.FriendlyName.Contains("CABLE Input", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(d => d.FriendlyName.Contains("CABLE Input", StringComparison.OrdinalIgnoreCase) && !d.FriendlyName.Contains("16ch", StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(d => d.FriendlyName.Contains("CABLE Input", StringComparison.OrdinalIgnoreCase))
             .ThenByDescending(d => d.FriendlyName.Contains("Voicemeeter Input", StringComparison.OrdinalIgnoreCase))
             .ThenBy(d => d.FriendlyName, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -132,7 +145,8 @@ public sealed class AudioSessionDiscoveryService
             .ToList();
 
         var orderedMics = mics
-            .OrderByDescending(d => d.IsDefault)
+            .OrderByDescending(d => d.IsDefault && !d.IsCaptureLoopback)
+            .ThenBy(d => d.IsCaptureLoopback)
             .ThenBy(d => d.FriendlyName, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
@@ -151,7 +165,7 @@ public sealed class AudioSessionDiscoveryService
             {
                 using (device)
                 {
-                    if (IsVirtualRenderDevice(device.FriendlyName))
+                    if (IsCableInputDevice(device.FriendlyName))
                         continue;
 
                     var manager = device.AudioSessionManager;
@@ -243,6 +257,170 @@ public sealed class AudioSessionDiscoveryService
             .ToList();
     }
 
+    public IReadOnlyList<AudioEndpointOption> EnumerateLoopbackSources(string? excludedVirtualOutputId = null)
+    {
+        var sources = new List<AudioEndpointOption>();
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            var defaultRenderId = TryGetDefaultDeviceId(enumerator, DataFlow.Render, Role.Multimedia);
+            var excludedPairedCaptureId = string.Empty;
+
+            if (!string.IsNullOrWhiteSpace(excludedVirtualOutputId))
+            {
+                try
+                {
+                    using var vDev = enumerator.GetDevice(excludedVirtualOutputId);
+                    excludedPairedCaptureId = ResolvePairedVirtualCaptureDevice(vDev.FriendlyName)?.DeviceId ?? string.Empty;
+                }
+                catch
+                {
+                    // Ignore missing device ID.
+                }
+            }
+
+            // 1) All active playback devices (WASAPI Loopback captures their clean digital mix without speaker bleed).
+            foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active))
+            {
+                using (device)
+                {
+                    if (string.Equals(device.ID, excludedVirtualOutputId, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    var name = device.FriendlyName;
+                    if (name.Contains("CABLE Input", StringComparison.OrdinalIgnoreCase) ||
+                        name.Contains("CABLE In 16ch", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    var (rate, ch, bits) = TryGetMixFormat(device);
+                    var isVirtual = IsVirtualRenderDevice(name);
+                    sources.Add(new AudioEndpointOption(
+                        device.ID,
+                        name,
+                        isVirtual,
+                        string.Equals(device.ID, defaultRenderId, StringComparison.OrdinalIgnoreCase),
+                        rate,
+                        ch,
+                        bits,
+                        IsCaptureLoopback: false));
+                }
+            }
+
+            // 2) Hardware / driver loopback capture interfaces (Stereo Mix, What U Hear, Voicemeeter Out, etc.).
+            foreach (var device in enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
+            {
+                using (device)
+                {
+                    var name = device.FriendlyName;
+                    if (!IsVirtualCaptureLoopback(name))
+                        continue;
+
+                    if (string.Equals(device.ID, excludedPairedCaptureId, StringComparison.OrdinalIgnoreCase) ||
+                        name.Contains("CABLE Output", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    var (rate, ch, bits) = TryGetMixFormat(device);
+                    sources.Add(new AudioEndpointOption(
+                        device.ID,
+                        name,
+                        IsVirtualCable: false,
+                        IsDefault: false,
+                        rate,
+                        ch,
+                        bits,
+                        IsCaptureLoopback: true));
+                }
+            }
+        }
+        catch
+        {
+            // Return discovered sources cleanly.
+        }
+
+        return sources
+            .OrderByDescending(d => d.IsDefault && !d.IsVirtualCable && !d.IsCaptureLoopback)
+            .ThenBy(d => d.IsVirtualCable || d.IsCaptureLoopback)
+            .ThenBy(d => d.FriendlyName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    public string? CheckEndpointQualityHealth(AudioEndpointOption? virtualOutput, AudioEndpointOption? loopbackSource)
+    {
+        if (virtualOutput is null)
+            return null;
+
+        if ((virtualOutput.FriendlyName.Contains("Voicemeeter", StringComparison.OrdinalIgnoreCase)
+             || (loopbackSource?.FriendlyName.Contains("Voicemeeter", StringComparison.OrdinalIgnoreCase) ?? false))
+            && !IsVoicemeeterRunning())
+        {
+            return "Voicemeeter is not running — Voicemeeter endpoints output silence until Voicemeeter is open. Switch Virtual Cable Output to CABLE Input or start Voicemeeter.";
+        }
+
+        var paired = ResolvePairedVirtualCaptureDevice(virtualOutput.FriendlyName);
+        if (virtualOutput.SampleRate is > 0 and < 44100)
+            return $"Low quality format on {virtualOutput.FriendlyName} ({virtualOutput.SampleRate} Hz). Set it to 24-bit, 48000 Hz in Windows Sound Settings.";
+
+        if (paired is not null && paired.Channels > 2)
+            return $"{paired.FriendlyName} is set to {paired.Channels}ch ({paired.FormatSummary}) — Discord & games often mute or muffle >2ch mics. Click Fix → Properties → Advanced → 2 channel, 48000 Hz.";
+
+        if (paired is not null && paired.SampleRate is > 0 and < 44100)
+            return $"Low quality format on {paired.FriendlyName} ({paired.SampleRate} Hz). Open Recording Settings → Properties → Advanced → 2 channel, 48000 Hz.";
+
+        if (paired is not null && virtualOutput.SampleRate > 0 && paired.SampleRate > 0 && virtualOutput.SampleRate != paired.SampleRate)
+            return $"Sample-rate mismatch: {virtualOutput.FriendlyName} is {virtualOutput.SampleRate / 1000.0:0.#} kHz while {paired.FriendlyName} is {paired.SampleRate / 1000.0:0.#} kHz. Match both at 48000 Hz.";
+
+        if (loopbackSource is not null && virtualOutput.SampleRate > 0 && loopbackSource.SampleRate is > 0 and < 44100)
+            return $"Loopback source {loopbackSource.FriendlyName} is set to {loopbackSource.SampleRate} Hz. Raise it to 48000 Hz for clean music quality.";
+
+        return null;
+    }
+
+    private static bool IsVoicemeeterRunning()
+    {
+        try
+        {
+            foreach (var name in new[] { "voicemeeter", "voicemeeter8", "voicemeeter8x64", "voicemeeterpro", "voicemeeterpro_x64" })
+            {
+                var procs = Process.GetProcessesByName(name);
+                var running = procs.Length > 0;
+                foreach (var p in procs) p.Dispose();
+                if (running)
+                    return true;
+            }
+        }
+        catch
+        {
+            // Assume running if process inspection is unavailable.
+        }
+
+        return false;
+    }
+
+    private static bool IsCableInputDevice(string? friendlyName) =>
+        !string.IsNullOrWhiteSpace(friendlyName)
+        && (friendlyName.Contains("CABLE Input", StringComparison.OrdinalIgnoreCase)
+            || friendlyName.Contains("CABLE In 16ch", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsCableOutputDevice(string? friendlyName) =>
+        !string.IsNullOrWhiteSpace(friendlyName)
+        && friendlyName.Contains("CABLE Output", StringComparison.OrdinalIgnoreCase);
+
+    private static (int SampleRate, int Channels, int BitsPerSample) TryGetMixFormat(MMDevice device)
+    {
+        try
+        {
+            var fmt = device.AudioClient.MixFormat;
+            if (fmt is not null && fmt.SampleRate > 0)
+                return (fmt.SampleRate, Math.Max(1, fmt.Channels), Math.Max(16, fmt.BitsPerSample));
+        }
+        catch
+        {
+            // Some idle endpoints disallow AudioClient access until activated.
+        }
+
+        return (48000, 2, 32);
+    }
+
     public static bool IsVirtualRenderDevice(string? friendlyName) =>
         !string.IsNullOrWhiteSpace(friendlyName)
         && VirtualOutputKeywords.Any(k => friendlyName.Contains(k, StringComparison.OrdinalIgnoreCase));
@@ -264,7 +442,8 @@ public sealed class AudioSessionDiscoveryService
                 {
                     using (d)
                     {
-                        return new AudioEndpointOption(d.ID, d.FriendlyName, IsVirtualCable: true, IsDefault: false);
+                        var (rate, ch, bits) = TryGetMixFormat(d);
+                        return new AudioEndpointOption(d.ID, d.FriendlyName, IsVirtualCable: true, IsDefault: false, rate, ch, bits, IsCaptureLoopback: true);
                     }
                 })
                 .ToList();
