@@ -97,6 +97,7 @@ public partial class App : Application
         "Toya/toya-cover-studio.png",
         "Toya/toya-cover-wwm.png",
         "Toya/toya-cover-ffxiv.png",
+        "Toya/toya-cover-nte.png",
         "default-keymap.json"
     ];
 

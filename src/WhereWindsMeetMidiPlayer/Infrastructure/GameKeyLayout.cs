@@ -131,6 +131,29 @@ public static class GameKeyLayout
         return map;
     }
 
+    // NTE Guitar Mode: twelve chromatic keys per row starting on E, no modifiers.
+    // OEM keys use exact virtual-key codes so the map does not depend on the keyboard layout.
+    private static readonly string[][] NteGuitarRows =
+    [
+        ["A", "S", "D", "F", "G", "H", "J", "K", "L", "VK186", "VK222", "VK13"],   // E3–D#4 (… ; ' Enter)
+        ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P", "VK219", "VK221"],     // E4–D#5 (… [ ])
+        ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "VK189", "VK187"]      // E5–D#6 (… - =)
+    ];
+
+    /// <summary>NTE guitar default keys: 36 chromatic notes E3–D#6, one modifier-free key each.</summary>
+    public static Dictionary<string, string> BuildNteGuitarMap()
+    {
+        var map = new Dictionary<string, string>();
+        var baseMidi = GameProfiles.NevernessToEvernessGuitar.MinNote; // E3
+        for (var row = 0; row < NteGuitarRows.Length; row++)
+        {
+            for (var col = 0; col < 12; col++)
+                map[(baseMidi + row * 12 + col).ToString()] = NteGuitarRows[row][col];
+        }
+
+        return map;
+    }
+
     /// <summary>Builds a full 36-key map from three rows of seven natural keys (low / mid / high octave).</summary>
     public static Dictionary<string, string> BuildMapFromNaturalRows(
         IReadOnlyList<string> lowRow,

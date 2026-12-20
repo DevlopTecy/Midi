@@ -27,6 +27,7 @@ public sealed class CommunitySong
     public string Filename { get; set; } = string.Empty;
     public string DownloadUrl { get; set; } = string.Empty;
     public DateTime? CreatedAt { get; set; }
+    public DateTime? FirstSeenAtUtc { get; set; }
 
     /// <summary>Set for Origin=Debra rows: the live catalogue track (play path, cache, NEW badge).</summary>
     [JsonIgnore]
@@ -62,13 +63,9 @@ public sealed class CommunitySong
         {
             if (Origin == CommunityOrigin.Debra)
                 return DebraTrack?.IsNew == true;
-            if (CreatedAt is null)
-                return false;
 
-            var created = CreatedAt.Value.Kind == DateTimeKind.Unspecified
-                ? DateTime.SpecifyKind(CreatedAt.Value, DateTimeKind.Utc)
-                : CreatedAt.Value.ToUniversalTime();
-            return created >= DateTime.UtcNow.AddDays(-1);
+            var cutoff = DateTime.UtcNow.AddDays(-1);
+            return IsWithinLastDay(CreatedAt, cutoff) || IsWithinLastDay(FirstSeenAtUtc, cutoff);
         }
     }
 
@@ -79,13 +76,30 @@ public sealed class CommunitySong
         {
             if (Origin == CommunityOrigin.Debra)
                 return DebraTrack?.PostedAtSortTicks ?? long.MinValue;
-            if (CreatedAt is null)
-                return long.MinValue;
 
-            var created = CreatedAt.Value.Kind == DateTimeKind.Unspecified
-                ? DateTime.SpecifyKind(CreatedAt.Value, DateTimeKind.Utc)
-                : CreatedAt.Value.ToUniversalTime();
-            return created.Ticks;
+            return Math.Max(ToUtcTicks(CreatedAt), ToUtcTicks(FirstSeenAtUtc));
         }
+    }
+
+    private static bool IsWithinLastDay(DateTime? timestamp, DateTime cutoffUtc)
+    {
+        if (timestamp is null)
+            return false;
+
+        var utc = timestamp.Value.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(timestamp.Value, DateTimeKind.Utc)
+            : timestamp.Value.ToUniversalTime();
+        return utc >= cutoffUtc;
+    }
+
+    private static long ToUtcTicks(DateTime? timestamp)
+    {
+        if (timestamp is null)
+            return long.MinValue;
+
+        var utc = timestamp.Value.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(timestamp.Value, DateTimeKind.Utc)
+            : timestamp.Value.ToUniversalTime();
+        return utc.Ticks;
     }
 }

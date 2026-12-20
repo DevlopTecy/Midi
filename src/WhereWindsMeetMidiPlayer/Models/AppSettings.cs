@@ -55,6 +55,8 @@ public sealed class AppSettings
     public bool PracticeLibraryIncludeSubfolders { get; set; } = true;
     /// <summary>Persisted library MIDI file paths (restored on launch).</summary>
     public List<string> LibrarySongPaths { get; set; } = [];
+    /// <summary>Persisted UTC timestamps when each library MIDI file was first added.</summary>
+    public Dictionary<string, DateTime> LibrarySongAddedAtUtc { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Persisted practice library MIDI file paths (restored on launch).</summary>
     public List<string> PracticeLibrarySongPaths { get; set; } = [];
     /// <summary>Last practice chart file path (restored on launch).</summary>
@@ -141,6 +143,10 @@ public sealed class AppSettings
     /// signature theme, so switching to FFXIV dresses the app in Eorzea colours on its own.</summary>
     public Dictionary<string, string> UiThemeByGame { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>One-time guard so pre-NTE-theme installs adopt the signature Hethereau Neon palette
+    /// when switching to NTE / NTE Guitar instead of keeping an old fallback theme.</summary>
+    public bool NteThemeInitialized { get; set; }
+
     /// <summary>Library list sort: Manual, Name, TimeAddedNewest, TimeAddedOldest.</summary>
     public string LibrarySortMode { get; set; } = nameof(SongListSortMode.Manual);
 
@@ -162,8 +168,20 @@ public sealed class AppSettings
     /// <summary>Win32 virtual-key code for next track (default F6).</summary>
     public int PlaybackHotkeyNext { get; set; } = PlaybackHotkeyDefaults.Next;
 
+    /// <summary>Win32 virtual-key code for octave down (default F7).</summary>
+    public int PlaybackHotkeyOctaveDown { get; set; } = PlaybackHotkeyDefaults.OctaveDown;
+
+    /// <summary>Win32 virtual-key code for octave up (default F8).</summary>
+    public int PlaybackHotkeyOctaveUp { get; set; } = PlaybackHotkeyDefaults.OctaveUp;
+
     /// <summary>Playback hotkeys work system-wide, even when neither the player nor the game is focused.</summary>
     public bool PlaybackHotkeysGlobal { get; set; }
+
+    /// <summary>
+    /// Experimental: for games that drop keys while in the background (NTE), keep telling the
+    /// game window it is active instead of forcing it to the front / pausing on focus loss.
+    /// </summary>
+    public bool SpoofGameFocus { get; set; }
 
     /// <summary>Last selected MIDI input device name for live keyboard mode.</summary>
     public string? LastMidiInputDeviceName { get; set; }
@@ -222,8 +240,8 @@ public sealed class AppSettings
     /// <summary>Audio Mic Player: playback/loopback device ID captured in Loopback mode.</summary>
     public string? AudioMicLoopbackDeviceId { get; set; }
 
-    /// <summary>Audio Mic Player: quality mastering mode (HiFiStereo or GameVoiceOptimized).</summary>
-    public AudioMicQualityProfile AudioMicQualityProfile { get; set; } = AudioMicQualityProfile.HiFiStereo;
+    /// <summary>Audio Mic Player: quality mastering mode (GameVoiceOptimized or HiFiStereo).</summary>
+    public AudioMicQualityProfile AudioMicQualityProfile { get; set; } = AudioMicQualityProfile.GameVoiceOptimized;
 
     /// <summary>Audio Mic Player: preferred capture mode (AppProcess, SystemLoopback, LocalFile).</summary>
     public AudioCaptureSourceMode AudioMicSourceMode { get; set; } = AudioCaptureSourceMode.AppProcess;

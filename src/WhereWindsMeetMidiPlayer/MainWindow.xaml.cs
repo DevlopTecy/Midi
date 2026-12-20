@@ -308,7 +308,7 @@ public partial class MainWindow : Window
     private void Library_OnDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (sender is ListBox { SelectedItem: Song song })
-            _ = Vm.PlaySongFromListAsync(song, ActivePlaybackList.Library, startPlayback: false);
+            _ = Vm.PlaySongFromListAsync(song, ActivePlaybackList.Library, startPlayback: Vm.DoubleClickStartsPlayback);
     }
 
     private void DisarmListDrag()
@@ -877,13 +877,13 @@ public partial class MainWindow : Window
     private void Catalogue_OnDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (sender is ListBox { SelectedItem: CatalogueTrack track })
-            _ = Vm.PrepareCatalogueTrackAsync(track);
+            _ = Vm.OpenCatalogueTrackFromDoubleClickAsync(track);
     }
 
     private void Community_OnDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (sender is ListBox { SelectedItem: CommunitySong song })
-            _ = Vm.PrepareCommunitySongAsync(song);
+            _ = Vm.OpenCommunitySongFromDoubleClickAsync(song);
     }
 
     private void CommunityList_OnPreviewMouseWheel(object sender, MouseWheelEventArgs e) =>
@@ -892,7 +892,7 @@ public partial class MainWindow : Window
     private void Favorites_OnDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (sender is ListBox { SelectedItem: Song song })
-            _ = Vm.PlaySongFromListAsync(song, ActivePlaybackList.Favorites, startPlayback: false);
+            _ = Vm.PlaySongFromListAsync(song, ActivePlaybackList.Favorites, startPlayback: Vm.DoubleClickStartsPlayback);
     }
 
     private void Queue_OnDoubleClick(object sender, MouseButtonEventArgs e)
@@ -1134,7 +1134,10 @@ public partial class MainWindow : Window
 
     private void PlaylistPickerToggle_OnChecked(object sender, RoutedEventArgs e)
     {
-        SavedPlaylistsList.SelectedItem = Vm.SelectedSavedPlaylist;
+        var selectedPath = Vm.SelectedSavedPlaylist?.FilePath;
+        SavedPlaylistsList.SelectedItem = string.IsNullOrWhiteSpace(selectedPath)
+            ? null
+            : Vm.SavedPlaylists.FirstOrDefault(p => PlaylistService.SameSongPath(p.FilePath, selectedPath));
         PlaylistPickerPopup.IsOpen = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
@@ -1182,15 +1185,23 @@ public partial class MainWindow : Window
 
     private void SavedPlaylistsList_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (!PlaylistPickerPopup.IsOpen)
+            return;
+
         if (e.AddedItems.Count == 0 || e.AddedItems[0] is not SavedPlaylistEntry entry)
             return;
 
-        if (Vm.SelectedSavedPlaylist?.FilePath.Equals(entry.FilePath, StringComparison.OrdinalIgnoreCase) == true)
+        if (PlaylistService.SameSongPath(Vm.SelectedSavedPlaylist?.FilePath, entry.FilePath))
             return;
 
         PlaylistPickerPopup.IsOpen = false;
         PlaylistPickerToggle.IsChecked = false;
 
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, () => Vm.SelectedSavedPlaylist = entry);
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            var current = Vm.SavedPlaylists.FirstOrDefault(p => PlaylistService.SameSongPath(p.FilePath, entry.FilePath))
+                          ?? entry;
+            Vm.SelectedSavedPlaylist = current;
+        });
     }
 }

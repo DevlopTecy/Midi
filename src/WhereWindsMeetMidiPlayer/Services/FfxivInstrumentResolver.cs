@@ -119,7 +119,17 @@ public static class FfxivInstrumentResolver
             ("electricguitarmuted", GuitarMuted), ("mutedguitar", GuitarMuted),
             ("electricguitarpowerchords", GuitarPowerChords), ("powerchords", GuitarPowerChords),
             ("powerchord", GuitarPowerChords),
-            ("electricguitarspecial", GuitarSpecial), ("specialguitar", GuitarSpecial)
+            ("electricguitarspecial", GuitarSpecial), ("specialguitar", GuitarSpecial),
+
+            // "Guitar:Clean" style tags: without these the bare "guitar" alias sent them to the Lute.
+            ("guitarclean", GuitarClean), ("guitaroverdrive", GuitarOverdriven),
+            ("guitaroverdriven", GuitarOverdriven), ("guitardistortion", GuitarOverdriven),
+            ("guitarmuted", GuitarMuted), ("guitarmute", GuitarMuted),
+            ("guitarpowerchords", GuitarPowerChords), ("guitarpowerchord", GuitarPowerChords),
+            ("guitarspecial", GuitarSpecial),
+
+            // Chinese instruments used as tags in the wuxia arrangements.
+            ("guzheng", Harp), ("guqin", Lute), ("erhu", Violin), ("xiao", Flute)
         };
 
         return map.OrderByDescending(a => a.Item1.Length).ToArray();

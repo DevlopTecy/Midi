@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.Win32;
 using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
 using WhereWindsMeetMidiPlayer.Models;
@@ -361,10 +362,13 @@ public sealed class AudioSessionDiscoveryService
             return $"Low quality format on {virtualOutput.FriendlyName} ({virtualOutput.SampleRate} Hz). Set it to 24-bit, 48000 Hz in Windows Sound Settings.";
 
         if (paired is not null && paired.Channels > 2)
-            return $"{paired.FriendlyName} is set to {paired.Channels}ch ({paired.FormatSummary}) — Discord & games often mute or muffle >2ch mics. Click Fix → Properties → Advanced → 2 channel, 48000 Hz.";
+            return $"{paired.FriendlyName} is set to {paired.Channels}ch ({paired.FormatSummary}) — Discord & games often mute or muffle >2ch mics. Click Fix → Properties → Advanced → 2 channel, 24 bit, 48000 Hz.";
 
         if (paired is not null && paired.SampleRate is > 0 and < 44100)
-            return $"Low quality format on {paired.FriendlyName} ({paired.SampleRate} Hz). Open Recording Settings → Properties → Advanced → 2 channel, 48000 Hz.";
+            return $"Low sample rate on {paired.FriendlyName} ({paired.SampleRate} Hz). Open Recording Settings → Properties → Advanced → 2 channel, 24 bit, 48000 Hz (Studio Quality).";
+
+        if (paired is not null && paired.BitsPerSample is > 0 and < 24)
+            return $"{paired.FriendlyName} is on {paired.BitsPerSample}-bit ({paired.FormatSummary}). Raise it to 2 channel, 24 bit, 48000 or 96000 Hz (Studio Quality) in Recording Settings for maximum headroom & clarity.";
 
         if (paired is not null && virtualOutput.SampleRate > 0 && paired.SampleRate > 0 && virtualOutput.SampleRate != paired.SampleRate)
             return $"Sample-rate mismatch: {virtualOutput.FriendlyName} is {virtualOutput.SampleRate / 1000.0:0.#} kHz while {paired.FriendlyName} is {paired.SampleRate / 1000.0:0.#} kHz. Match both at 48000 Hz.";
@@ -372,7 +376,41 @@ public sealed class AudioSessionDiscoveryService
         if (loopbackSource is not null && virtualOutput.SampleRate > 0 && loopbackSource.SampleRate is > 0 and < 44100)
             return $"Loopback source {loopbackSource.FriendlyName} is set to {loopbackSource.SampleRate} Hz. Raise it to 48000 Hz for clean music quality.";
 
+        if (loopbackSource is not null && !loopbackSource.IsCaptureLoopback && HasActiveAudioEnhancements(loopbackSource.DeviceId))
+            return $"{loopbackSource.FriendlyName} has Windows Audio Enhancements / EQ enabled — this alters Loopback audio (often sounding boxy or radio-like). Use 'Spotify / Browser' mode for clean digital capture, or disable Audio Enhancements in Windows Sound Settings.";
+
         return null;
+    }
+
+    public static bool HasActiveAudioEnhancements(string? renderDeviceId)
+    {
+        if (string.IsNullOrWhiteSpace(renderDeviceId))
+            return false;
+
+        try
+        {
+            var lastDot = renderDeviceId.LastIndexOf('.');
+            var guid = lastDot >= 0 ? renderDeviceId[(lastDot + 1)..] : renderDeviceId;
+            if (!guid.StartsWith('{') || !guid.EndsWith('}'))
+                return false;
+
+            var fxPath = $@"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Render\{guid}\FxProperties";
+            using var key = Registry.LocalMachine.OpenSubKey(fxPath);
+            if (key is null)
+                return false;
+
+            // PKEY_AudioEndpoint_Disable_SysFx: {1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5 == 1 disables APO enhancements.
+            var disableVal = key.GetValue("{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5");
+            if (disableVal is int disabledInt && disabledInt == 1)
+                return false;
+
+            var valueNames = key.GetValueNames();
+            return valueNames.Count(n => n.StartsWith('{')) > 2;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static bool IsVoicemeeterRunning()

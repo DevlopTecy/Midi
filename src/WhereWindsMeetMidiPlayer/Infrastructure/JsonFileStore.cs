@@ -15,6 +15,11 @@ public static class JsonFileStore
         Converters = { new LenientStringEnumConverterFactory() }
     };
 
+    // Settings, playlists and history are saved from the UI thread and from background tasks.
+    // One writer at a time, and always to a temp file renamed over the target: a crash or two
+    // overlapping saves can no longer leave a truncated file (which reset every setting).
+    private static readonly SemaphoreSlim WriteGate = new(1, 1);
+
     public static async Task<T?> ReadAsync<T>(string path, CancellationToken cancellationToken = default)
     {
         if (!File.Exists(path))
@@ -30,8 +35,18 @@ public static class JsonFileStore
         if (!string.IsNullOrEmpty(directory))
             Directory.CreateDirectory(directory);
 
-        await using var stream = File.Create(path);
-        await JsonSerializer.SerializeAsync(stream, value, Options, cancellationToken);
+        await WriteGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var temp = path + ".tmp";
+            await using (var stream = File.Create(temp))
+                await JsonSerializer.SerializeAsync(stream, value, Options, cancellationToken).ConfigureAwait(false);
+            File.Move(temp, path, overwrite: true);
+        }
+        finally
+        {
+            WriteGate.Release();
+        }
     }
 
     public static T? Read<T>(string path)
@@ -50,6 +65,16 @@ public static class JsonFileStore
             Directory.CreateDirectory(directory);
 
         var json = JsonSerializer.Serialize(value, Options);
-        File.WriteAllText(path, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        WriteGate.Wait();
+        try
+        {
+            var temp = path + ".tmp";
+            File.WriteAllText(temp, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.Move(temp, path, overwrite: true);
+        }
+        finally
+        {
+            WriteGate.Release();
+        }
     }
 }

@@ -15,6 +15,10 @@ public sealed class OverviewTrackCard
     public Song? LibrarySong { get; init; }
 
     public bool HasBadge => !string.IsNullOrWhiteSpace(BadgeText);
+    public bool IsNew =>
+        CatalogueTrack?.IsNew == true
+        || CommunitySong?.IsNew == true
+        || LibrarySong?.IsNew == true;
 }
 
 /// <summary>Artist album showcase card shown below the greeting in Overview and clickable to open the Artist page.</summary>
@@ -41,6 +45,7 @@ public sealed class OverviewRankedTrackCard
     public string Subtitle => Track.Subtitle;
     public string FullTitle => Track.FullTitle;
     public bool HasRankBadge => !string.IsNullOrWhiteSpace(RankBadge);
+    public bool IsNew => Track.IsNew;
 }
 
 /// <summary>Numbered row inside the Spotify-style Artist Album view.</summary>
@@ -53,6 +58,7 @@ public sealed class ArtistTrackRow
     public string Title => Card.Title;
     public string Subtitle => Card.Subtitle;
     public string FullTitle => Card.FullTitle;
+    public bool IsNew => Card.IsNew;
 }
 
 /// <summary>Curated mix card displayed in the "Made For {Profile}" row on Overview.</summary>

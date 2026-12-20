@@ -18,8 +18,10 @@ public static class NoteNames
 
     public static string FromMidiNumber(int noteNumber)
     {
-        var octave = noteNumber / 12 - 1;
-        var name = Names[noteNumber % 12];
+        // Floor division and a positive remainder: an octave shift can push a note below 0,
+        // where C# % goes negative and this label used to crash the whole prepare.
+        var octave = (int)Math.Floor(noteNumber / 12.0) - 1;
+        var name = Names[((noteNumber % 12) + 12) % 12];
         return $"{name}{octave}";
     }
 

@@ -45,8 +45,9 @@ public sealed partial class AudioMicPlayerViewModel : ObservableObject, IDisposa
 
     [ObservableProperty] private AudioCaptureSourceMode _sourceMode = AudioCaptureSourceMode.AppProcess;
     [ObservableProperty] private VoiceRouteMode _voiceMode = VoiceRouteMode.MusicOnlyReplaceVoice;
-    [ObservableProperty] private AudioMicQualityProfile _qualityProfile = AudioMicQualityProfile.HiFiStereo;
+    [ObservableProperty] private AudioMicQualityProfile _qualityProfile = AudioMicQualityProfile.GameVoiceOptimized;
     [ObservableProperty] private string? _qualityHealthWarning;
+    [ObservableProperty] private string? _overdriveWarning;
 
     [ObservableProperty] private int _musicVolumePercent = 85;
     [ObservableProperty] private int _voiceVolumePercent = 100;
@@ -168,6 +169,7 @@ public sealed partial class AudioMicPlayerViewModel : ObservableObject, IDisposa
     public bool IsHiFiQualityProfile => QualityProfile == AudioMicQualityProfile.HiFiStereo;
     public bool IsGameVoiceQualityProfile => QualityProfile == AudioMicQualityProfile.GameVoiceOptimized;
     public bool HasQualityHealthWarning => !string.IsNullOrWhiteSpace(QualityHealthWarning);
+    public bool HasOverdriveWarning => !string.IsNullOrWhiteSpace(OverdriveWarning);
 
     public string LiveButtonLabel => IsLive ? "Stop Mic Broadcast" : "Go Live on Mic";
     public string VoiceQuickToggleLabel => VoiceMode == VoiceRouteMode.VoiceOnlyPassthrough
@@ -1002,6 +1004,19 @@ else {{ Start-Process explorer.exe -ArgumentList '""{escapedExtract}""' }}
         QualityHealthWarning = _discovery.CheckEndpointQualityHealth(SelectedVirtualOutput, activeLoopback);
     }
 
+    partial void OnOverdriveWarningChanged(string? value) =>
+        OnPropertyChanged(nameof(HasOverdriveWarning));
+
+    [RelayCommand]
+    private void NormalizeMusicVolume() => MusicVolumePercent = 85;
+
+    private void RefreshOverdriveWarning()
+    {
+        OverdriveWarning = MusicVolumePercent > 115
+            ? $"Music Volume is {MusicVolumePercent}% — overdriving >115% triggers game/Discord mic AGC crunch (90s-radio sound)."
+            : null;
+    }
+
     partial void OnSelectedPhysicalMicChanged(AudioEndpointOption? value)
     {
         RefreshBluetoothWarning();
@@ -1088,6 +1103,7 @@ else {{ Start-Process explorer.exe -ArgumentList '""{escapedExtract}""' }}
         }
 
         ApplyLiveRoutingControls();
+        RefreshOverdriveWarning();
         if (!_suppressSave)
         {
             _settings.Settings.AudioMicMusicVolumePercent = clamped;
@@ -1105,6 +1121,7 @@ else {{ Start-Process explorer.exe -ArgumentList '""{escapedExtract}""' }}
         }
 
         ApplyLiveRoutingControls();
+        RefreshOverdriveWarning();
         if (!_suppressSave)
         {
             _settings.Settings.AudioMicVoiceVolumePercent = clamped;
@@ -1115,6 +1132,7 @@ else {{ Start-Process explorer.exe -ArgumentList '""{escapedExtract}""' }}
     partial void OnAutoDuckingChanged(bool value)
     {
         ApplyLiveRoutingControls();
+        RefreshOverdriveWarning();
         if (!_suppressSave)
         {
             _settings.Settings.AudioMicAutoDucking = value;
@@ -1206,6 +1224,7 @@ else {{ Start-Process explorer.exe -ArgumentList '""{escapedExtract}""' }}
 
             if (!string.IsNullOrWhiteSpace(s.AudioMicLastLocalFilePath) && File.Exists(s.AudioMicLastLocalFilePath))
                 LoadLocalAudioFile(s.AudioMicLastLocalFilePath);
+            RefreshOverdriveWarning();
         }
         finally
         {

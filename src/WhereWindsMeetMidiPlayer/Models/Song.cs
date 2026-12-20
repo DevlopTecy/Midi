@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 using WhereWindsMeetMidiPlayer.Helpers;
 
 namespace WhereWindsMeetMidiPlayer.Models;
@@ -14,6 +15,25 @@ public sealed class Song : INotifyPropertyChanged
     public string FilePath { get; set; } = string.Empty;
     /// <summary>UTC time when the song was added to the library or playlist.</summary>
     public DateTime AddedAt { get; set; }
+
+    [JsonIgnore]
+    public bool IsNew
+    {
+        get
+        {
+            if (AddedAt == default)
+                return false;
+
+            var added = AddedAt.Kind == DateTimeKind.Unspecified
+                ? DateTime.SpecifyKind(AddedAt, DateTimeKind.Utc)
+                : AddedAt.ToUniversalTime();
+            return added >= DateTime.UtcNow.AddDays(-1);
+        }
+    }
+
+    [JsonIgnore]
+    public int NewSortRank => IsNew ? 0 : 1;
+
     public long DurationMs { get; set; }
     public double Bpm { get; set; }
     public string? DetectedKey { get; set; }

@@ -13,6 +13,8 @@ public static class PlaybackHotkeySettingsHelper
         PlaybackHotkeyRole.Stop => NormalizeVk(settings.PlaybackHotkeyStop, PlaybackHotkeyDefaults.Stop),
         PlaybackHotkeyRole.Previous => NormalizeVk(settings.PlaybackHotkeyPrevious, PlaybackHotkeyDefaults.Previous),
         PlaybackHotkeyRole.Next => NormalizeVk(settings.PlaybackHotkeyNext, PlaybackHotkeyDefaults.Next),
+        PlaybackHotkeyRole.OctaveDown => NormalizeVk(settings.PlaybackHotkeyOctaveDown, PlaybackHotkeyDefaults.OctaveDown),
+        PlaybackHotkeyRole.OctaveUp => NormalizeVk(settings.PlaybackHotkeyOctaveUp, PlaybackHotkeyDefaults.OctaveUp),
         _ => PlaybackHotkeyDefaults.PlayPause
     };
 
@@ -32,6 +34,12 @@ public static class PlaybackHotkeySettingsHelper
             case PlaybackHotkeyRole.Next:
                 settings.PlaybackHotkeyNext = virtualKey;
                 break;
+            case PlaybackHotkeyRole.OctaveDown:
+                settings.PlaybackHotkeyOctaveDown = virtualKey;
+                break;
+            case PlaybackHotkeyRole.OctaveUp:
+                settings.PlaybackHotkeyOctaveUp = virtualKey;
+                break;
         }
     }
 
@@ -41,6 +49,8 @@ public static class PlaybackHotkeySettingsHelper
         settings.PlaybackHotkeyStop = PlaybackHotkeyDefaults.Stop;
         settings.PlaybackHotkeyPrevious = PlaybackHotkeyDefaults.Previous;
         settings.PlaybackHotkeyNext = PlaybackHotkeyDefaults.Next;
+        settings.PlaybackHotkeyOctaveDown = PlaybackHotkeyDefaults.OctaveDown;
+        settings.PlaybackHotkeyOctaveUp = PlaybackHotkeyDefaults.OctaveUp;
     }
 
     public static bool IsDuplicate(AppSettings settings, PlaybackHotkeyRole role, int virtualKey)

@@ -143,7 +143,7 @@ public sealed class AudioMicRouterService : IDisposable
                         {
                             BufferDuration = TimeSpan.FromMilliseconds(600),
                             DiscardOnBufferOverflow = true,
-                            ReadFully = true
+                            ReadFully = false
                         };
                         micCap.DataAvailable += (_, e) =>
                         {
@@ -217,7 +217,7 @@ public sealed class AudioMicRouterService : IDisposable
                     {
                         BufferDuration = TimeSpan.FromMilliseconds(500),
                         DiscardOnBufferOverflow = true,
-                        ReadFully = true
+                        ReadFully = false
                     };
                     capture.DataAvailable += (_, e) =>
                     {
@@ -323,7 +323,8 @@ public sealed class AudioMicRouterService : IDisposable
             {
                 if (sourceMode == AudioCaptureSourceMode.LocalFile)
                     _localDeck.Pause();
-                CleanupLocked();
+                var handles = DetachHandlesLocked();
+                StopAndDisposeHandles(handles);
                 throw;
             }
         }
@@ -331,10 +332,12 @@ public sealed class AudioMicRouterService : IDisposable
 
     public void Stop()
     {
+        DetachedHandles handles;
         lock (_gate)
         {
-            CleanupLocked();
+            handles = DetachHandlesLocked();
         }
+        StopAndDisposeHandles(handles);
     }
 
     public AudioMicTelemetry GetTelemetrySnapshot()
@@ -377,29 +380,33 @@ public sealed class AudioMicRouterService : IDisposable
         });
     }
 
-    private void CleanupLocked()
+    private readonly record struct DetachedHandles(
+        IWaveIn? MusicCapture,
+        WasapiCapture? MicCapture,
+        WasapiOut? VirtualOut,
+        WasapiOut? MonitorOut,
+        BufferedWaveProvider? MusicBuffer,
+        BufferedWaveProvider? MicBuffer,
+        BufferedWaveProvider? MonitorBuffer);
+
+    private DetachedHandles DetachHandlesLocked()
     {
         _stoppingIntentionally = true;
         _isLive = false;
 
-        try { _musicCapture?.StopRecording(); } catch { }
-        try { _micCapture?.StopRecording(); } catch { }
-        try { _virtualOut?.Stop(); } catch { }
-        try { _monitorOut?.Stop(); } catch { }
-
-        try { _musicCapture?.Dispose(); } catch { }
-        try { _micCapture?.Dispose(); } catch { }
-        try { _virtualOut?.Dispose(); } catch { }
-        try { _monitorOut?.Dispose(); } catch { }
+        var handles = new DetachedHandles(
+            _musicCapture,
+            _micCapture,
+            _virtualOut,
+            _monitorOut,
+            _musicBuffer,
+            _micBuffer,
+            _monitorBuffer);
 
         _musicCapture = null;
         _micCapture = null;
         _virtualOut = null;
         _monitorOut = null;
-
-        _musicBuffer?.ClearBuffer();
-        _micBuffer?.ClearBuffer();
-        _monitorBuffer?.ClearBuffer();
         _musicBuffer = null;
         _micBuffer = null;
         _monitorBuffer = null;
@@ -408,19 +415,41 @@ public sealed class AudioMicRouterService : IDisposable
         _micDsp = null;
         _voiceMasterDsp = null;
         _outputTee = null;
+
+        return handles;
+    }
+
+    private static void StopAndDisposeHandles(DetachedHandles handles)
+    {
+        // Stop render outputs BEFORE capture sources so no playback callback is waiting on buffers.
+        try { handles.VirtualOut?.Stop(); } catch { }
+        try { handles.MonitorOut?.Stop(); } catch { }
+        try { handles.MusicCapture?.StopRecording(); } catch { }
+        try { handles.MicCapture?.StopRecording(); } catch { }
+
+        try { handles.MusicBuffer?.ClearBuffer(); } catch { }
+        try { handles.MicBuffer?.ClearBuffer(); } catch { }
+        try { handles.MonitorBuffer?.ClearBuffer(); } catch { }
+
+        try { handles.VirtualOut?.Dispose(); } catch { }
+        try { handles.MonitorOut?.Dispose(); } catch { }
+        try { handles.MusicCapture?.Dispose(); } catch { }
+        try { handles.MicCapture?.Dispose(); } catch { }
     }
 
     public void Dispose()
     {
+        DetachedHandles handles;
         lock (_gate)
         {
             if (_disposed)
                 return;
 
             _disposed = true;
-            CleanupLocked();
+            handles = DetachHandlesLocked();
         }
 
+        StopAndDisposeHandles(handles);
         _localDeck.Dispose();
     }
 }

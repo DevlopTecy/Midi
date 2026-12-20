@@ -18,7 +18,21 @@ public sealed class PracticeSoundService : IDisposable
 
     public bool IsAvailable => _engine.IsAvailable;
 
-    public bool IsEnabled { get; set; }
+    private bool _isEnabled;
+
+    /// <summary>Practice is on screen: wakes the synth (first time: loads it) or pauses it.</summary>
+    public bool IsEnabled
+    {
+        get => _isEnabled;
+        set
+        {
+            if (_isEnabled == value)
+                return;
+
+            _isEnabled = value;
+            _engine.SetActive(value);
+        }
+    }
 
     public void SetMasterVolume(float volume01) => _engine.SetMasterVolume(volume01);
 

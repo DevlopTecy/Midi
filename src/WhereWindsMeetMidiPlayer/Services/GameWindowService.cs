@@ -18,7 +18,8 @@ public sealed class GameWindowService
     [
         "where winds meet", "where winds", "winds meet", "wwm", "燕云", "燕云十六声",
         "연운", "guqin", "古琴", "geforce now", "geforcenow", "nvidia geforce", "netease",
-        "final fantasy xiv", "ffxiv"
+        "final fantasy xiv", "ffxiv",
+        "neverness to everness", "neverness", "异环"
     ];
 
     private static readonly string[] ExcludedTitleFragments =
@@ -56,6 +57,14 @@ public sealed class GameWindowService
 
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
+    private static extern bool PostActivationMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    private const uint WmActivate = 0x0006;
+    private const uint WmSetFocus = 0x0007;
+    private const uint WmActivateApp = 0x001C;
+    private const uint WmNcActivate = 0x0086;
 
     [DllImport("user32.dll")]
     private static extern bool AllowSetForegroundWindow(int dwProcessId);
@@ -175,6 +184,23 @@ public sealed class GameWindowService
         }
 
         message = $"Focused game window (pid {_cachedProcessId}).";
+        return true;
+    }
+
+    /// <summary>
+    /// Posts the messages Windows sends when a window gains focus, without actually focusing it.
+    /// Some engines only gate input on these (they track an "app active" flag); games that ask
+    /// Windows for the real foreground window are not fooled. Nothing is injected in the game.
+    /// </summary>
+    public bool SendFakeActivation()
+    {
+        if (!TryGetPrimaryWindow(out var hwnd))
+            return false;
+
+        PostActivationMessage(hwnd, WmActivateApp, (IntPtr)1, IntPtr.Zero);
+        PostActivationMessage(hwnd, WmNcActivate, (IntPtr)1, IntPtr.Zero);
+        PostActivationMessage(hwnd, WmActivate, (IntPtr)1, IntPtr.Zero); // WA_ACTIVE
+        PostActivationMessage(hwnd, WmSetFocus, IntPtr.Zero, IntPtr.Zero);
         return true;
     }
 

@@ -37,11 +37,23 @@
                                     </Border>
                                 </Grid>
 
-                                <TextBlock Text="{Binding Title}"
-                                           FontSize="13" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource Brush.TextPrimary}"
-                                           TextTrimming="CharacterEllipsis"
-                                           ToolTip="{Binding FullTitle}"/>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding Title}"
+                                               FontSize="13" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.TextPrimary}"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding FullTitle}"/>
+                                    <Border Grid.Column="1" Background="{DynamicResource Brush.NewBadge}" CornerRadius="4"
+                                            Padding="5,1" Margin="6,0,0,0" VerticalAlignment="Center"
+                                            Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="NEW" FontSize="8.5" FontWeight="Bold"
+                                                   Foreground="{DynamicResource Brush.NewBadgeText}"/>
+                                    </Border>
+                                </Grid>
                                 <TextBlock Text="{Binding Subtitle}"
                                            FontSize="11.5"
                                            Foreground="{DynamicResource Brush.TextMuted}"
@@ -248,8 +260,20 @@
                                                                Stretch="UniformToFill" RenderOptions.BitmapScalingMode="HighQuality"/>
                                                     </Border>
                                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"
-                                                                   Foreground="{DynamicResource Brush.TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Grid.Column="0" Text="{Binding Title}" FontSize="13" FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource Brush.TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                                                            <Border Grid.Column="1" Background="{DynamicResource Brush.NewBadge}" CornerRadius="4"
+                                                                    Padding="5,1" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                                    Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}}">
+                                                                <TextBlock Text="NEW" FontSize="9" FontWeight="Bold"
+                                                                           Foreground="{DynamicResource Brush.NewBadgeText}"/>
+                                                            </Border>
+                                                        </Grid>
                                                         <TextBlock Text="{Binding Subtitle}" FontSize="11"
                                                                    Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
                                                     </StackPanel>
@@ -275,15 +299,24 @@
                     <!-- BLOCK 2: Netflix-Style Top 10 Charts -->
                     <DockPanel Margin="0,0,0,10">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Style="{StaticResource Button.Icon.Small}" Content="↻" FontSize="13.5"
+                                    Command="{Binding RefreshTopChartsCommand}"
+                                    ToolTip="Refresh Top 10 Charts" Margin="0,0,4,0"/>
                             <Button Style="{StaticResource Button.Icon.Small}" Content="‹" FontSize="15"
                                     Click="ScrollRankedLeft_OnClick" ToolTip="Scroll left"/>
                             <Button Style="{StaticResource Button.Icon.Small}" Content="›" FontSize="15"
                                     Click="ScrollRankedRight_OnClick" ToolTip="Scroll right" Margin="2,0,0,0"/>
                         </StackPanel>
-                        <TextBlock Text="Top 10 in Charts"
-                                   Style="{StaticResource Text.SectionHeader}"
-                                   FontSize="19" FontWeight="Bold"
-                                   VerticalAlignment="Center"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Top 10 in Charts"
+                                       Style="{StaticResource Text.SectionHeader}"
+                                       FontSize="19" FontWeight="Bold"/>
+                            <TextBlock Text="{Binding OverviewRankingSubtitle}"
+                                       FontSize="11.5"
+                                       Foreground="{DynamicResource Brush.TextMuted}"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="0,2,0,0"/>
+                        </StackPanel>
                     </DockPanel>
 
                     <ScrollViewer x:Name="RankedScrollViewer"
@@ -346,11 +379,23 @@
                                                     </Grid>
 
                                                     <StackPanel Margin="44,0,0,0">
-                                                        <TextBlock Text="{Binding Title}"
-                                                                   FontSize="12.5" FontWeight="SemiBold"
-                                                                   Foreground="{DynamicResource Brush.TextPrimary}"
-                                                                   TextTrimming="CharacterEllipsis"
-                                                                   ToolTip="{Binding FullTitle}"/>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Grid.Column="0" Text="{Binding Title}"
+                                                                       FontSize="12.5" FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource Brush.TextPrimary}"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       ToolTip="{Binding FullTitle}"/>
+                                                            <Border Grid.Column="1" Background="{DynamicResource Brush.NewBadge}" CornerRadius="4"
+                                                                    Padding="5,1" Margin="6,0,0,0" VerticalAlignment="Center"
+                                                                    Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}}">
+                                                                <TextBlock Text="NEW" FontSize="8.5" FontWeight="Bold"
+                                                                           Foreground="{DynamicResource Brush.NewBadgeText}"/>
+                                                            </Border>
+                                                        </Grid>
                                                         <TextBlock Text="{Binding Subtitle}"
                                                                    FontSize="11"
                                                                    Foreground="{DynamicResource Brush.TextMuted}"

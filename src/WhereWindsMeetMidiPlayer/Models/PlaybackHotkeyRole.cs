@@ -5,5 +5,7 @@ public enum PlaybackHotkeyRole
     PlayPause,
     Stop,
     Previous,
-    Next
+    Next,
+    OctaveDown,
+    OctaveUp
 }

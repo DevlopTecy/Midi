@@ -45,6 +45,7 @@ public static class TrackArtworkResolver
         // Game-specific cues
         ("Toya/Covers/game_01.png", ["where winds meet", "wuxia", "guqin", "erhu", "jade", "bamboo", "liyue", "genshin", "wukong", "black myth", "sekiro", "tsushima"]),
         ("Toya/Covers/game_02.png", ["final fantasy", "ffxiv", "ff14", "ffvii", "ff7", "ffx", "ffxv", "ff16", "eorzea", "zanarkand", "aerith", "tifa", "crystal", "soken", "uematsu"]),
+        ("Toya/toya-cover-nte.png", ["neverness to everness", "hethereau"]),
         ("Toya/Covers/game_03.png", ["nier", "automata", "replicant", "kaine", "weight of the world", "2b", "okabe"]),
         ("Toya/Covers/game_04.png", ["zelda", "hyrule", "ocarina", "xenoblade", "xeno", "chrono", "skyrim", "witcher", "morrowind", "oblivion"]),
         ("Toya/Covers/game_05.png", ["elden ring", "dark souls", "bloodborne", "hollow knight", "castlevania", "cathedral", "requiem"]),

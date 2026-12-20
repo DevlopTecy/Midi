@@ -155,6 +155,10 @@ public partial class SpectrumVisualizer : UserControl
 
     private void OnTick(object? sender, EventArgs e)
     {
+        // Minimized while the song plays in the game: nobody sees the bars, skip the layout work.
+        if (Window.GetWindow(this) is { WindowState: WindowState.Minimized })
+            return;
+
         _phase += 0.22;
         var maxH = ActualHeight > 6 ? ActualHeight - 2 : 26;
         var center = BarCount / 2.0;

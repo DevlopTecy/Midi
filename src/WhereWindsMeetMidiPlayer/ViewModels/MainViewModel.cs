@@ -61,6 +61,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly CollectionViewSource _playlistViewSource = new();
     private readonly DiscordCatalogueService _discordCatalogue = new();
     private readonly SharedCatalogueService _sharedCatalogue = new();
+    private readonly GitHubCatalogueService _gitHubCatalogue = new();
     private readonly GlobalPlaybackHotkeyService _globalHotkey;
     private readonly SystemVolumeService _systemVolume = new();
     private readonly SongTempoStore _songTempo = new();
@@ -84,6 +85,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool _suppressPlaybackUi;
     private bool _historyPersistScheduled;
     private DateTime _lastPlaybackStatusUtc = DateTime.MinValue;
+    /// <summary>Focus-loss auto-pause is muted until this instant, right after we raise the game.</summary>
+    private DateTime _foregroundGraceUntil = DateTime.MinValue;
+    private DateTime _lastFakeActivationUtc = DateTime.MinValue;
+    [ObservableProperty] private bool _spoofGameFocus;
     private Dictionary<string, CatalogueTrack> _catalogueByCachedPath = new(StringComparer.OrdinalIgnoreCase);
 
     private CatalogueTrack? _nowPlayingCatalogueTrack;
@@ -93,6 +98,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private string? _deferredPlaylistPath;
     private ActivePlaybackList _activePlaybackList = ActivePlaybackList.None;
     private int _activeListIndex = -1;
+    // The list the playing song was started from. Browsing another tab or clicking a song
+    // elsewhere changes _activePlaybackList, but must not redirect Next / auto-play.
+    private ActivePlaybackList _playingListKind = ActivePlaybackList.None;
+    private bool _advanceFromNowPlaying;
     private Song? _nowPlaying;
     private HistoryItem? _activeHistoryItem;
     private int _nowPlayingNoteCount;
@@ -292,6 +301,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool _suppressPlaylistCollectionUpdates;
     private bool _playlistStatsRefreshScheduled;
     private int _playlistLoadGeneration;
+    private int _savedPlaylistsRefreshGeneration;
+    private int _playlistMutationGeneration;
     private HashSet<string> _favoritePathSet = new(StringComparer.OrdinalIgnoreCase);
     private bool _suppressAutoSave;
     private bool _isPlayingFromSequencer;
@@ -302,9 +313,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     internal TimeSpan StoppedRecommendationDelay { get; set; } = TimeSpan.FromMinutes(1);
     private int _autoAdvanceTicksRemaining;
     private string? _gameStatusBeforeAutoAdvance;
-    private List<int>? _shuffleOrder;
-    private int _shuffleOrderCursor = -1;
-    private string? _shuffleOrderKey;
+    private readonly ShuffleHistory _shuffleHistory = new();
     private Song? _lastSelectedLibrarySong;
     private Song? _lastSelectedPlaylistSong;
     private Song? _lastSelectedQueueSong;
@@ -440,6 +449,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public bool IsThemeWuxia => string.Equals(SelectedTheme?.Id ?? ThemeService.CurrentId, ThemeService.Wuxia, StringComparison.OrdinalIgnoreCase);
     public bool IsThemeSakura => string.Equals(SelectedTheme?.Id ?? ThemeService.CurrentId, ThemeService.Sakura, StringComparison.OrdinalIgnoreCase);
     public bool IsThemeFfxiv => string.Equals(SelectedTheme?.Id ?? ThemeService.CurrentId, ThemeService.Ffxiv, StringComparison.OrdinalIgnoreCase);
+    public bool IsThemeNte => string.Equals(SelectedTheme?.Id ?? ThemeService.CurrentId, ThemeService.Nte, StringComparison.OrdinalIgnoreCase);
 
     [RelayCommand]
     private void SelectThemeById(string? themeId)
@@ -826,6 +836,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public string PlaybackHotkeyNextLabel => GetPlaybackHotkeyLabel(PlaybackHotkeyRole.Next);
 
+    public string PlaybackHotkeyOctaveDownLabel => GetPlaybackHotkeyLabel(PlaybackHotkeyRole.OctaveDown);
+
+    public string PlaybackHotkeyOctaveUpLabel => GetPlaybackHotkeyLabel(PlaybackHotkeyRole.OctaveUp);
+
     public string PlaybackHotkeyCaptureStatus =>
         PlaybackHotkeyCapture is null ? string.Empty : L.T(UiText.KeybindEditorPressKey);
 
@@ -995,9 +1009,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
             () => StopCommand.Execute(null),
             () => PreviousCommand.Execute(null),
             () => NextCommand.Execute(null),
+            () => OctaveShiftDownCommand.Execute(null),
+            () => OctaveShiftUpCommand.Execute(null),
             () => SeekRelativeSeconds(-5),
             () => SeekRelativeSeconds(5),
             uiDispatcher);
+        _globalHotkey.CanShiftOctave = () => _nowPlaying is not null || _songPreparedNotStarted;
 
         NavItems.Add(new NavItemViewModel { Section = NavigationSection.Overview, Icon = "⊞" });
         NavItems.Add(new NavItemViewModel { Section = NavigationSection.Library, Icon = "📚" });
@@ -1026,6 +1043,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         AvailableThemes.Add(new ThemeOption { Id = ThemeService.Sakura, DisplayName = "Sakura" });
         AvailableThemes.Add(new ThemeOption { Id = ThemeService.Wuxia, DisplayName = "Wuxia Dark" });
         AvailableThemes.Add(new ThemeOption { Id = ThemeService.Ffxiv, DisplayName = "Eorzea Night" });
+        AvailableThemes.Add(new ThemeOption { Id = ThemeService.Nte, DisplayName = "Hethereau Neon" });
 
         LocalizationService.Instance.LanguageChanged += (_, _) => ScheduleApplyLocalization();
 
@@ -1135,6 +1153,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _settings.Settings.FocusGameBeforePlay = false;
         WindowAlwaysOnTop = _settings.Settings.WindowAlwaysOnTop;
         PlaybackHotkeysGlobal = _settings.Settings.PlaybackHotkeysGlobal;
+        SpoofGameFocus = _settings.Settings.SpoofGameFocus;
         PrePlayCountdownSeconds = 1;
         _settings.Settings.PrePlayCountdownSeconds = 1;
         ApplyPracticeCountdownFromSettings();
@@ -1204,7 +1223,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public ImageSource SelectedGameLogoImage => AssetImage.LoadOrPlaceholder(
         SelectedGameProfile == GameProfiles.FinalFantasyXiv
             ? "Toya/toya-cover-ffxiv.png"
-            : "Toya/toya-cover-wwm.png");
+            : SelectedGameProfile == GameProfiles.NevernessToEverness
+              || SelectedGameProfile == GameProfiles.NevernessToEvernessGuitar
+                ? "Toya/toya-cover-nte.png"
+                : "Toya/toya-cover-wwm.png");
 
     public string WindowTitleText => $"Debra MIDI Studio — {SelectedGameDisplayName}";
 
@@ -1317,6 +1339,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(SelectedGameDisplayName));
         OnPropertyChanged(nameof(SelectedGameLogoImage));
         OnPropertyChanged(nameof(WindowTitleText));
+        OnPropertyChanged(nameof(IsSpoofGameFocusAvailable));
     }
 
     private static string ResolveGameKeyMappingFile(GameProfile game, string? presetId)
@@ -1921,9 +1944,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void ScheduleSettingsSave(int delayMs = 400)
     {
-        _settingsSaveDebounce?.Cancel();
-        _settingsSaveDebounce = new CancellationTokenSource();
-        var token = _settingsSaveDebounce.Token;
+        var previous = _settingsSaveDebounce;
+        previous?.Cancel();
+        previous?.Dispose();
+
+        var cts = new CancellationTokenSource();
+        _settingsSaveDebounce = cts;
+        var token = cts.Token;
         _ = Task.Run(async () =>
         {
             try
@@ -1935,6 +1962,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
             catch (OperationCanceledException)
             {
                 // superseded by a newer save request
+            }
+            catch (ObjectDisposedException)
+            {
+                // superseded by a newer save request
+            }
+            catch (Exception ex)
+            {
+                AppPaths.WriteDiagnosticLog("settings-save", ex);
             }
         }, token);
     }
@@ -2005,6 +2040,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             SyncSongFavoriteFlag(song);
         foreach (var song in PlaylistSongs)
             SyncSongFavoriteFlag(song);
+        foreach (var song in QueueSongs)
+            SyncSongFavoriteFlag(song);
         foreach (var song in FavoriteSongs)
             SyncSongFavoriteFlag(song);
     }
@@ -2053,6 +2090,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 {
                     // Favorites keep their own Song instances — no library auto-add.
                     song = _library.AddFile(path, SmartTranspose, StrictNoteRange);
+                    song.AddedAt = ResolveStandaloneFavoriteAddedAtUtc(path);
                     song.IsFavorite = true;
                 }
                 catch
@@ -2184,13 +2222,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         try
         {
-            await LoadDeferredPlaylistAsync().ConfigureAwait(false);
-
             await UiDispatcher.RunAsync(() =>
             {
                 RestorePersistedLibrary();
                 return Task.CompletedTask;
             }).ConfigureAwait(false);
+
+            await LoadDeferredPlaylistAsync().ConfigureAwait(false);
 
             _discordCredentials ??= DiscordCredentialStore.Load();
 
@@ -2205,7 +2243,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     {
                         await ApplyCatalogueTracksAsync(
                                 cachedTracks,
-                                $"{cachedTracks.Count} tracks (cached) — syncing Discord…")
+                                $"{cachedTracks.Count} tracks (cached) — syncing…")
                             .ConfigureAwait(true);
                     }
                     finally
@@ -2217,11 +2255,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 ScheduleEnrichCatalogueDurations(cachedTracks);
             }
 
-            if (_discordCredentials is not null)
-                await FetchCatalogueFromDiscordAsync(showErrors: false).ConfigureAwait(false);
-            else
-                await UiDispatcher.RunAsync(() =>
-                    CatalogueStatusText = "Missing discord-catalogue.json — see discord-catalogue.json.example");
+            await FetchCatalogueFromDiscordAsync(showErrors: false).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -2235,6 +2269,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var path = _deferredPlaylistPath;
         _deferredPlaylistPath = null;
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            return;
+
+        if (_playlistLoadGeneration > 0 || !string.IsNullOrWhiteSpace(_currentPlaylistPath) || PlaylistSongs.Count > 0)
             return;
 
         try
@@ -2253,56 +2290,30 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private async Task FetchCatalogueFromDiscordAsync(bool showErrors)
     {
-        _discordCredentials ??= DiscordCredentialStore.Load();
-        if (_discordCredentials is null ||
-            string.IsNullOrWhiteSpace(_discordCredentials.BotToken) ||
-            string.IsNullOrWhiteSpace(_discordCredentials.GuildId))
-        {
-            if (showErrors)
-            {
-                DebraDialogs.Info(
-                    "Discord Catalogue",
-                    "Discord catalogue is not configured.\n\n" +
-                    "Place discord-catalogue.json next to the .exe (see discord-catalogue.json.example).");
-            }
-
-            return;
-        }
-
-        if (!ulong.TryParse(_discordCredentials.GuildId.Trim(), out var guildId))
-        {
-            if (showErrors)
-                DebraDialogs.Warning("Discord Catalogue", "Guild ID must be numeric.");
-            return;
-        }
-
-        ulong? categoryId = null;
-        if (!string.IsNullOrWhiteSpace(_discordCredentials.CategoryChannelId) &&
-            ulong.TryParse(_discordCredentials.CategoryChannelId.Trim(), out var cat))
-            categoryId = cat;
-
+        // Catalogue comes from public GitHub (with automatic DevlopTecy mirror fallback): no bot token required.
         try
         {
             UiDispatcher.Run(() =>
             {
                 IsCatalogueLoading = true;
-                CatalogueStatusText = "Connecting to Discord…";
+                CatalogueStatusText = "Loading the catalogue…";
             });
 
-            var progress = new Progress<string>(s => UiDispatcher.Run(() => CatalogueStatusText = s));
-            var tracks = await _discordCatalogue.FetchCatalogueAsync(
-                _discordCredentials.BotToken,
-                guildId,
-                categoryId,
-                null,
-                progress).ConfigureAwait(false);
+            var previousTracks = CatalogueTracks.Count > 0
+                ? (IReadOnlyList<CatalogueTrack>)CatalogueTracks.ToList()
+                : await Task.Run(() => _discordCatalogue.LoadCatalogueIndex()).ConfigureAwait(false);
+            var tracks = await _gitHubCatalogue.FetchCatalogueAsync().ConfigureAwait(false);
+            if (tracks.Count == 0)
+                throw new InvalidOperationException("The catalogue index is empty.");
+
+            ApplyCatalogueDiscoveryTimestamps(tracks, previousTracks);
 
             await UiDispatcher.RunAsync(async () =>
             {
                 IsCatalogueLoading = true;
                 try
                 {
-                    await ApplyCatalogueTracksAsync(tracks, $"Loaded {tracks.Count} tracks from Discord.");
+                    await ApplyCatalogueTracksAsync(tracks, $"Loaded {tracks.Count} tracks.");
                     _discordCatalogue.SaveCatalogueIndex(tracks);
                 }
                 finally
@@ -2314,9 +2325,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            UiDispatcher.Run(() => CatalogueStatusText = "Discord sync failed.");
+            AppPaths.WriteDiagnosticLog("catalogue-sync", ex);
+            UiDispatcher.Run(() => CatalogueStatusText = "Catalogue sync failed.");
             if (showErrors)
-                UiDispatcher.Run(() => DebraDialogs.Error("Discord Catalogue", ex.Message));
+                UiDispatcher.Run(() => DebraDialogs.Error("Catalogue", ex.Message));
         }
         finally
         {
@@ -2344,6 +2356,36 @@ public partial class MainViewModel : ObservableObject, IDisposable
             _catalogueViewSource.View.Refresh();
             RefreshCatalogueStats();
             RefreshRecommendedTracks();
+            RefreshHistoryIsNewFlags();
+        }
+    }
+
+    private static void ApplyCatalogueDiscoveryTimestamps(
+        IReadOnlyList<CatalogueTrack> fresh,
+        IReadOnlyList<CatalogueTrack> previous)
+    {
+        if (previous.Count == 0)
+            return;
+
+        var seenById = new Dictionary<string, DateTime?>(StringComparer.OrdinalIgnoreCase);
+        var seenByPath = new Dictionary<string, DateTime?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var prev in previous)
+        {
+            if (!string.IsNullOrWhiteSpace(prev.Id))
+                seenById.TryAdd(prev.Id, prev.FirstSeenAtUtc);
+            if (!string.IsNullOrWhiteSpace(prev.BundledMidiPath))
+                seenByPath.TryAdd(prev.BundledMidiPath, prev.FirstSeenAtUtc);
+        }
+
+        var now = DateTime.UtcNow;
+        foreach (var track in fresh)
+        {
+            if (!string.IsNullOrWhiteSpace(track.Id) && seenById.TryGetValue(track.Id, out var firstSeen))
+                track.FirstSeenAtUtc = firstSeen;
+            else if (!string.IsNullOrWhiteSpace(track.BundledMidiPath) && seenByPath.TryGetValue(track.BundledMidiPath, out firstSeen))
+                track.FirstSeenAtUtc = firstSeen;
+            else
+                track.FirstSeenAtUtc = now;
         }
     }
 
@@ -2379,6 +2421,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>Double-click: download + load the track paused at 0:00 without starting it.</summary>
     public Task PrepareCatalogueTrackAsync(CatalogueTrack? track) => PlayCatalogueTrackCoreAsync(track, startPlayback: false);
 
+    /// <summary>
+    /// Double-click plays right away, except on FFXIV where it only arms the song so the bard
+    /// can pick an instrument first and start with the play hotkey.
+    /// </summary>
+    public bool DoubleClickStartsPlayback => GameProfiles.Current != GameProfiles.FinalFantasyXiv;
+
+    public Task OpenCatalogueTrackFromDoubleClickAsync(CatalogueTrack? track) =>
+        PlayCatalogueTrackCoreAsync(track, DoubleClickStartsPlayback);
+
     private async Task PlayCatalogueTrackCoreAsync(CatalogueTrack? track, bool startPlayback)
     {
         track ??= GetNavigationCatalogueTrack();
@@ -2388,8 +2439,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             CatalogueStatusText = $"Downloading {track.DisplayTitle}…";
-            var path = await _discordCatalogue.ResolvePlayablePathAsync(
-                track, _discordCredentials?.BotToken).ConfigureAwait(true);
+            var path = await _gitHubCatalogue.ResolvePlayablePathAsync(track).ConfigureAwait(true);
             if (!string.IsNullOrWhiteSpace(path))
                 _catalogueByCachedPath[path] = track;
 
@@ -2477,8 +2527,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (track is null)
             return null;
 
-        var path = await _discordCatalogue.ResolvePlayablePathAsync(
-            track, _discordCredentials?.BotToken);
+        var path = await _gitHubCatalogue.ResolvePlayablePathAsync(track);
         return _library.AddFile(path, SmartTranspose, StrictNoteRange, track.Title);
     }
 
@@ -2497,18 +2546,138 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void AddSongToLibrary(string path)
     {
-        var song = _library.AddFile(path, SmartTranspose, StrictNoteRange);
-        if (!LibrarySongs.Any(s => s.FilePath.Equals(song.FilePath, StringComparison.OrdinalIgnoreCase)))
-        {
-            ApplySavedTagOverridesToSong(song);
-            SyncSongFavoriteFlag(song);
-            LibrarySongs.Add(song);
-        }
+        var existing = LibrarySongs.FirstOrDefault(s =>
+            s.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase));
+        var song = existing ?? _library.AddFile(path, SmartTranspose, StrictNoteRange);
+        if (existing is null)
+            AddNewSongToLibraryCollection(song);
 
         RememberImportDirectory(path);
         SelectedLibrarySong = song;
         RefreshLibraryStats();
+        RefreshHistoryIsNewFlags();
     }
+
+    private void AddNewSongToLibraryCollection(Song song)
+    {
+        if (LibrarySongs.Any(s => s.FilePath.Equals(song.FilePath, StringComparison.OrdinalIgnoreCase)))
+            return;
+
+        song.AddedAt = GetOrRecordLibraryAddedAtUtc(song.FilePath);
+        ApplySavedTagOverridesToSong(song);
+        SyncSongFavoriteFlag(song);
+        LibrarySongs.Add(song);
+    }
+
+    private DateTime GetOrRecordLibraryAddedAtUtc(string filePath)
+    {
+        var normalized = NormalizeTrackedPath(filePath);
+        if (_settings.Settings.LibrarySongAddedAtUtc.TryGetValue(normalized, out var existing))
+            return NormalizeUtcTimestamp(existing);
+
+        if (!string.Equals(normalized, filePath, StringComparison.OrdinalIgnoreCase) &&
+            _settings.Settings.LibrarySongAddedAtUtc.TryGetValue(filePath, out existing))
+        {
+            var utc = NormalizeUtcTimestamp(existing);
+            _settings.Settings.LibrarySongAddedAtUtc.Remove(filePath);
+            _settings.Settings.LibrarySongAddedAtUtc[normalized] = utc;
+            return utc;
+        }
+
+        var now = DateTime.UtcNow;
+        _settings.Settings.LibrarySongAddedAtUtc[normalized] = now;
+        return now;
+    }
+
+    private DateTime GetOrBackfillPreExistingAddedAtUtc(string filePath)
+    {
+        var normalized = NormalizeTrackedPath(filePath);
+        if (_settings.Settings.LibrarySongAddedAtUtc.TryGetValue(normalized, out var existing))
+            return NormalizeUtcTimestamp(existing);
+
+        if (!string.Equals(normalized, filePath, StringComparison.OrdinalIgnoreCase) &&
+            _settings.Settings.LibrarySongAddedAtUtc.TryGetValue(filePath, out existing))
+        {
+            var utc = NormalizeUtcTimestamp(existing);
+            _settings.Settings.LibrarySongAddedAtUtc.Remove(filePath);
+            _settings.Settings.LibrarySongAddedAtUtc[normalized] = utc;
+            return utc;
+        }
+
+        var fallback = DateTime.UtcNow.AddDays(-2);
+        try
+        {
+            if (File.Exists(filePath))
+            {
+                var created = File.GetCreationTimeUtc(filePath);
+                if (created > DateTime.MinValue && created < fallback)
+                    fallback = created;
+            }
+        }
+        catch
+        {
+            // Ignore file timestamp read errors.
+        }
+
+        _settings.Settings.LibrarySongAddedAtUtc[normalized] = fallback;
+        return fallback;
+    }
+
+    private DateTime ResolveStandaloneFavoriteAddedAtUtc(string filePath)
+    {
+        var normalized = NormalizeTrackedPath(filePath);
+        if (_settings.Settings.LibrarySongAddedAtUtc.TryGetValue(normalized, out var recorded))
+            return NormalizeUtcTimestamp(recorded);
+
+        if (_catalogueByCachedPath.TryGetValue(filePath, out var catTrack))
+        {
+            var ts = catTrack.PostedAt ?? catTrack.FirstSeenAtUtc;
+            if (ts is not null)
+                return NormalizeUtcTimestamp(ts.Value);
+        }
+
+        try
+        {
+            if (File.Exists(filePath))
+                return File.GetCreationTimeUtc(filePath);
+        }
+        catch
+        {
+            // Ignore file timestamp read errors.
+        }
+
+        return DateTime.UtcNow.AddDays(-2);
+    }
+
+    private void RemoveLibraryAddedAtTimestamp(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+            return;
+
+        _settings.Settings.LibrarySongAddedAtUtc.Remove(filePath);
+        var normalized = NormalizeTrackedPath(filePath);
+        if (!string.IsNullOrWhiteSpace(normalized))
+            _settings.Settings.LibrarySongAddedAtUtc.Remove(normalized);
+    }
+
+    private static string NormalizeTrackedPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return string.Empty;
+        try
+        {
+            return Path.GetFullPath(path.Trim());
+        }
+        catch
+        {
+            return path.Trim();
+        }
+    }
+
+    private static DateTime NormalizeUtcTimestamp(DateTime dt) =>
+        dt.Kind == DateTimeKind.Unspecified
+            ? DateTime.SpecifyKind(dt, DateTimeKind.Utc)
+            : dt.ToUniversalTime();
 
     private void RestorePersistedLibrary()
     {
@@ -2529,6 +2698,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                         continue;
 
                     var song = _library.AddFile(path, SmartTranspose, StrictNoteRange);
+                    song.AddedAt = GetOrBackfillPreExistingAddedAtUtc(path);
                     ApplySavedTagOverridesToSong(song);
                     SyncSongFavoriteFlag(song);
                     LibrarySongs.Add(song);
@@ -2544,6 +2714,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             RestorePersistedPracticeLibrary();
             RestoreLastPracticeSongSelection();
             RefreshLibraryStats();
+            RefreshHistoryIsNewFlags();
             if (RecommendedTracks.Count == 0)
                 RefreshRecommendedTracks();
         }
@@ -2580,6 +2751,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                         continue;
 
                     var song = _library.AddFile(path, SmartTranspose, StrictNoteRange);
+                    var existingLib = LibrarySongs.FirstOrDefault(s => s.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase));
+                    song.AddedAt = existingLib?.AddedAt ?? GetOrBackfillPreExistingAddedAtUtc(path);
                     SyncSongFavoriteFlag(song);
                     PracticeLibrarySongs.Add(song);
                 }
@@ -2901,11 +3074,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 var songs = new List<Song>(imported.Count);
                 foreach (var song in imported)
                 {
-                    AssignArtistFromParentFolderIfMissing(song);
-                    ApplySavedTagOverridesToSong(song);
-                    if (!LibrarySongs.Any(s => s.FilePath.Equals(song.FilePath, StringComparison.OrdinalIgnoreCase)))
-                        LibrarySongs.Add(song);
+                    var existing = LibrarySongs.FirstOrDefault(s =>
+                        s.FilePath.Equals(song.FilePath, StringComparison.OrdinalIgnoreCase));
+                    if (existing is not null)
+                    {
+                        AddSongToPracticeLibrary(existing);
+                        songs.Add(existing);
+                        continue;
+                    }
 
+                    AssignArtistFromParentFolderIfMissing(song);
+                    AddNewSongToLibraryCollection(song);
                     AddSongToPracticeLibrary(song);
                     songs.Add(song);
                 }
@@ -2985,11 +3164,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 var songs = new List<Song>(imported.Count);
                 foreach (var song in imported)
                 {
-                    AssignArtistFromParentFolderIfMissing(song);
-                    ApplySavedTagOverridesToSong(song);
-                    if (!LibrarySongs.Any(s => s.FilePath.Equals(song.FilePath, StringComparison.OrdinalIgnoreCase)))
-                        LibrarySongs.Add(song);
+                    var existing = LibrarySongs.FirstOrDefault(s =>
+                        s.FilePath.Equals(song.FilePath, StringComparison.OrdinalIgnoreCase));
+                    if (existing is not null)
+                    {
+                        songs.Add(existing);
+                        continue;
+                    }
 
+                    AssignArtistFromParentFolderIfMissing(song);
+                    AddNewSongToLibraryCollection(song);
                     songs.Add(song);
                 }
 
@@ -3090,10 +3274,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public void AddToPlaylistAt(Song song, int? insertIndex = null)
     {
+        if (string.IsNullOrWhiteSpace(song.FilePath))
+            return;
+
         var existing = -1;
         for (var i = 0; i < PlaylistSongs.Count; i++)
         {
-            if (PlaylistSongs[i].FilePath.Equals(song.FilePath, StringComparison.OrdinalIgnoreCase))
+            if (PlaylistService.SameSongPath(PlaylistSongs[i].FilePath, song.FilePath))
             {
                 existing = i;
                 break;
@@ -3107,13 +3294,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var playlistSong = ResolvePlaylistSong(song) is not null ? song : song.CloneForPlaylist();
+        var isAlreadyInPlaylist = ResolvePlaylistSong(song) is not null;
+        var playlistSong = isAlreadyInPlaylist ? song : song.CloneForPlaylist();
+        if (!isAlreadyInPlaylist || playlistSong.AddedAt == default)
+            playlistSong.AddedAt = DateTime.UtcNow;
 
         if (insertIndex is int index)
         {
-            _playlistService.InsertSong(_currentPlaylist, playlistSong, index);
+            var clampedIndex = Math.Clamp(index, 0, PlaylistSongs.Count);
+            _playlistService.InsertSong(_currentPlaylist, playlistSong, clampedIndex);
             SyncSongFavoriteFlag(playlistSong);
-            PlaylistSongs.Insert(index, playlistSong);
+            PlaylistSongs.Insert(clampedIndex, playlistSong);
         }
         else
         {
@@ -3150,25 +3341,27 @@ public partial class MainViewModel : ObservableObject, IDisposable
             {
                 CommunityStatusText = L.F(UiText.CommunityDownloading, communitySong.DisplayTitle);
                 var path = communitySong.Origin == CommunityOrigin.Debra && communitySong.DebraTrack is not null
-                    ? await _discordCatalogue.ResolvePlayablePathAsync(communitySong.DebraTrack, _discordCredentials?.BotToken)
+                    ? await _gitHubCatalogue.ResolvePlayablePathAsync(communitySong.DebraTrack)
                     : await _communityCatalogue.DownloadToCacheAsync(communitySong);
                 var loaded = await Task.Run(() =>
                     _library.AddFile(path, SmartTranspose, StrictNoteRange, communitySong.DisplayTitle));
                 AddToPlaylistAt(loaded);
-                CommunityStatusText = "Added to queue.";
+                CommunityStatusText = "Added to playlist.";
             }
             catch (Exception ex)
             {
                 AppPaths.WriteDiagnosticLog("community-playlist", ex);
-                DebraDialogs.Error("Queue", ExceptionMessageHelper.FormatUserMessage(ex));
+                DebraDialogs.Error("Playlist", ExceptionMessageHelper.FormatUserMessage(ex));
             }
             return;
         }
 
-        var candidate = GetSelectedSongForList(ResolveActivePlaybackList())
-                        ?? SelectedLibrarySong
-                        ?? SelectedFavoriteSong
-                        ?? _nowPlaying;
+        var candidate = SelectedSection switch
+        {
+            NavigationSection.Library => SelectedLibrarySong,
+            NavigationSection.Favorites => SelectedFavoriteSong,
+            _ => null
+        };
         if (candidate is not null)
         {
             AddToPlaylistAt(candidate);
@@ -3193,7 +3386,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 }
                 catch (Exception ex)
                 {
-                    AppPaths.WriteDiagnosticLog("queue-add-file", ex);
+                    AppPaths.WriteDiagnosticLog("playlist-add-file", ex);
                 }
             }
         }
@@ -3278,7 +3471,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             {
                 CommunityStatusText = L.F(UiText.CommunityDownloading, communitySong.DisplayTitle);
                 var path = communitySong.Origin == CommunityOrigin.Debra && communitySong.DebraTrack is not null
-                    ? await _discordCatalogue.ResolvePlayablePathAsync(communitySong.DebraTrack, _discordCredentials?.BotToken)
+                    ? await _gitHubCatalogue.ResolvePlayablePathAsync(communitySong.DebraTrack)
                     : await _communityCatalogue.DownloadToCacheAsync(communitySong);
                 var loaded = await Task.Run(() =>
                     _library.AddFile(path, SmartTranspose, StrictNoteRange, communitySong.DisplayTitle));
@@ -3442,6 +3635,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         _settings.Settings.FavoritePaths.RemoveAll(
             p => p.Equals(song.FilePath, StringComparison.OrdinalIgnoreCase));
+        RemoveLibraryAddedAtTimestamp(song.FilePath);
         RebuildFavoritePathSet();
         _settings.Save();
 
@@ -3509,6 +3703,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             _settings.Settings.FavoritePaths.RemoveAll(
                 p => p.Equals(path, StringComparison.OrdinalIgnoreCase));
+            RemoveLibraryAddedAtTimestamp(path);
         }
 
         _library.Clear();
@@ -3676,6 +3871,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 cancelLabel: "Cancel"))
             return;
 
+        CancelPendingAutoSave();
+        _playlistLoadGeneration++;
         _suppressAutoSave = true;
         try
         {
@@ -3707,7 +3904,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         AppPaths.EnsureCreated();
         var path = PlaylistService.DefaultPlaylistPath(name);
         var replacingOther = File.Exists(path)
-                             && !string.Equals(path, _currentPlaylistPath, StringComparison.OrdinalIgnoreCase);
+                             && !PlaylistService.SameSongPath(path, _currentPlaylistPath);
         if (replacingOther
             && !DebraDialogs.Confirm(
                 "Overwrite playlist?",
@@ -3716,6 +3913,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 cancelLabel: "Cancel"))
             return;
 
+        CancelPendingAutoSave();
+        if (!string.IsNullOrWhiteSpace(_currentPlaylistPath) && !PlaylistService.SameSongPath(path, _currentPlaylistPath))
+            _currentPlaylist.Id = Guid.NewGuid().ToString();
         _currentPlaylist.Name = name;
         await PersistCurrentPlaylistAsync(path);
     }
@@ -3752,7 +3952,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         var oldPath = _currentPlaylistPath;
         var newPath = PlaylistService.DefaultPlaylistPath(newName);
-        if (string.Equals(oldPath, newPath, StringComparison.OrdinalIgnoreCase))
+        if (PlaylistService.SameSongPath(oldPath, newPath))
             return;
 
         if (File.Exists(newPath)
@@ -3763,6 +3963,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 cancelLabel: "Cancel"))
             return;
 
+        CancelPendingAutoSave();
+        _playlistLoadGeneration++;
         try
         {
             _currentPlaylist.Name = newName;
@@ -3770,11 +3972,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 File.Delete(newPath);
 
             File.Move(oldPath!, newPath);
+            PlaylistCollageRenderer.InvalidateForPlaylist(oldPath);
+            PlaylistCollageRenderer.InvalidateForPlaylist(newPath);
             _currentPlaylistPath = newPath;
             await _playlistService.SaveAsync(_currentPlaylist, newPath);
             _settings.Settings.LastPlaylistPath = newPath;
             _settings.Save();
-            RefreshSavedPlaylists();
+            await RefreshSavedPlaylistsCoreAsync().ConfigureAwait(true);
             SelectSavedPlaylistEntry(newPath);
         }
         catch (Exception ex)
@@ -3799,9 +4003,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     danger: true))
                 return;
 
+            CancelPendingAutoSave();
+            var deletedPath = _currentPlaylistPath;
             try
             {
-                File.Delete(_currentPlaylistPath);
+                File.Delete(deletedPath);
+                PlaylistCollageRenderer.InvalidateForPlaylist(deletedPath);
             }
             catch (Exception ex)
             {
@@ -3809,8 +4016,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            RefreshSavedPlaylists();
+            if (PlaylistService.SameSongPath(_settings.Settings.LastPlaylistPath, deletedPath))
+            {
+                _settings.Settings.LastPlaylistPath = null;
+                _settings.Save();
+            }
+
             NewPlaylist();
+            RefreshSavedPlaylists();
             RefreshPlaylistCommands();
             return;
         }
@@ -3823,6 +4036,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 danger: true))
             return;
 
+        CancelPendingAutoSave();
         PlaylistSongs.Clear();
         _currentPlaylist.Songs.Clear();
         RefreshPlaylistStats();
@@ -3842,6 +4056,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
             return;
 
+        CancelPendingAutoSave();
         var generation = ++_playlistLoadGeneration;
         IsPlaylistLoading = true;
         _suppressAutoSave = true;
@@ -3856,13 +4071,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
             if (prepared.Playlist.SmartRule is not null && LibrarySongs.Count > 0)
                 await RefreshCurrentSmartPlaylistAsync().ConfigureAwait(true);
 
+            if (generation != _playlistLoadGeneration)
+                return;
+
             if (refreshSavedList)
                 await RefreshSavedPlaylistsCoreAsync().ConfigureAwait(true);
             else
                 SelectSavedPlaylistEntry(path);
 
             _settings.Settings.LastPlaylistPath = path;
-            _ = Task.Run(() => _settings.Save());
+            ScheduleSettingsSave(delayMs: 100);
         }
         finally
         {
@@ -3888,6 +4106,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void ResetToBlankPlaylist()
     {
+        CancelPendingAutoSave();
+        _playlistLoadGeneration++;
+        IsPlaylistLoading = false;
         _suppressAutoSave = true;
         try
         {
@@ -3906,47 +4127,64 @@ public partial class MainViewModel : ObservableObject, IDisposable
         IEnumerable<Song> songs,
         bool syncFavoriteFlags = true)
     {
-        _currentPlaylist = playlist;
-        _currentPlaylistPath = path;
-
-        _suppressSavedPlaylistSelection = true;
-        PlaylistName = playlist.Name;
-
-        var list = songs is IReadOnlyList<Song> ro ? ro : songs.ToList();
-        foreach (var song in list)
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var deduped = new List<Song>();
+        foreach (var song in songs)
         {
+            if (song is null || string.IsNullOrWhiteSpace(song.FilePath))
+                continue;
+            var key = PlaylistService.NormalizePathKey(song.FilePath);
+            if (string.IsNullOrEmpty(key) || !seenPaths.Add(key))
+                continue;
+
             ApplySavedTagOverridesToSong(song);
             if (syncFavoriteFlags)
                 SyncSongFavoriteFlag(song);
+            deduped.Add(song);
         }
 
-        SelectedPlaylistSong = null;
-        _activePlaybackList = ActivePlaybackList.Playlist;
-        _activeListIndex = -1;
+        playlist.Songs.Clear();
+        playlist.Songs.AddRange(deduped);
 
-        var pathForSelect = path;
-        UiDispatcher.Post(() =>
+        void ApplyOnUi()
         {
-            _suppressPlaylistCollectionUpdates = true;
+            _currentPlaylist = playlist;
+            _currentPlaylistPath = path;
+
+            _suppressSavedPlaylistSelection = true;
             try
             {
-                PlaylistSongs.ReplaceAll(list);
+                PlaylistName = playlist.Name;
+                SelectedPlaylistSong = null;
+                _activePlaybackList = ActivePlaybackList.Playlist;
+                _activeListIndex = -1;
+
+                _suppressPlaylistCollectionUpdates = true;
+                try
+                {
+                    PlaylistSongs.ReplaceAll(deduped);
+                }
+                finally
+                {
+                    _suppressPlaylistCollectionUpdates = false;
+                }
+
+                if (path is not null)
+                    SelectSavedPlaylistEntry(path);
+                else
+                    SelectedSavedPlaylist = null;
             }
             finally
             {
-                _suppressPlaylistCollectionUpdates = false;
+                _suppressSavedPlaylistSelection = false;
             }
 
-            if (pathForSelect is not null)
-                SelectSavedPlaylistEntry(pathForSelect);
-            else
-                SelectedSavedPlaylist = null;
-
-            _suppressSavedPlaylistSelection = false;
             RefreshPlaylistCommands();
-            ScheduleRefreshPlaylistStats();
+            RefreshPlaylistStats();
             NotifyCurrentPlaylistVisuals();
-        });
+        }
+
+        UiDispatcher.Run(ApplyOnUi);
     }
 
     private void SyncCurrentPlaylistFromUi()
@@ -3955,8 +4193,63 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (string.IsNullOrWhiteSpace(_currentPlaylist.Name))
             _currentPlaylist.Name = L.T(UiText.NewPlaylistName);
 
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var deduped = new List<Song>(PlaylistSongs.Count);
+        var removedDuplicates = false;
+        foreach (var song in PlaylistSongs)
+        {
+            if (song is null || string.IsNullOrWhiteSpace(song.FilePath))
+            {
+                removedDuplicates = true;
+                continue;
+            }
+
+            var key = PlaylistService.NormalizePathKey(song.FilePath);
+            if (string.IsNullOrEmpty(key) || !seenPaths.Add(key))
+            {
+                removedDuplicates = true;
+                continue;
+            }
+
+            deduped.Add(song);
+        }
+
+        if (removedDuplicates)
+        {
+            _suppressPlaylistCollectionUpdates = true;
+            try
+            {
+                PlaylistSongs.ReplaceAll(deduped);
+            }
+            finally
+            {
+                _suppressPlaylistCollectionUpdates = false;
+            }
+        }
+
         _currentPlaylist.Songs.Clear();
-        _currentPlaylist.Songs.AddRange(PlaylistSongs);
+        _currentPlaylist.Songs.AddRange(deduped);
+    }
+
+    private bool CancelPendingAutoSave()
+    {
+        _playlistMutationGeneration++;
+        var previous = _autoSaveDebounce;
+        _autoSaveDebounce = null;
+        if (previous is null)
+            return false;
+
+        var wasPending = !previous.IsCancellationRequested;
+        try
+        {
+            previous.Cancel();
+            previous.Dispose();
+        }
+        catch
+        {
+            // ignored
+        }
+        return wasPending;
     }
 
     private void ScheduleAutoSave()
@@ -3964,16 +4257,21 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (_suppressAutoSave)
             return;
 
-        _autoSaveDebounce?.Cancel();
-        _autoSaveDebounce = new CancellationTokenSource();
-        var token = _autoSaveDebounce.Token;
+        CancelPendingAutoSave();
+        var cts = new CancellationTokenSource();
+        _autoSaveDebounce = cts;
+        var token = cts.Token;
         _ = Task.Run(async () =>
         {
             try
             {
-                await Task.Delay(350, token);
+                await Task.Delay(350, token).ConfigureAwait(false);
             }
-            catch (TaskCanceledException)
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (ObjectDisposedException)
             {
                 return;
             }
@@ -3986,24 +4284,44 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 if (_suppressAutoSave || token.IsCancellationRequested)
                     return;
 
+                if (ReferenceEquals(_autoSaveDebounce, cts))
+                    _autoSaveDebounce = null;
+
                 await PersistCurrentPlaylistAsync();
             });
         }, token);
     }
 
+    /// <summary>
+    /// A playlist that has no file yet never takes over an existing one: auto-saving a fresh
+    /// unnamed list used to replace the "New playlist" already on disk, without a word.
+    /// </summary>
+    private static string NewPlaylistPathWithoutOverwrite(string name)
+    {
+        var path = PlaylistService.DefaultPlaylistPath(name);
+        for (var n = 2; File.Exists(path) && n < 1000; n++)
+            path = PlaylistService.DefaultPlaylistPath($"{name} {n}");
+        return path;
+    }
+
     private async Task PersistCurrentPlaylistAsync(string? targetPath = null)
     {
+        var mutationGen = _playlistMutationGeneration;
+        var playlistSnapshot = _currentPlaylist;
         SyncCurrentPlaylistFromUi();
         AppPaths.EnsureCreated();
 
         var path = targetPath
                    ?? _currentPlaylistPath
-                   ?? PlaylistService.DefaultPlaylistPath(_currentPlaylist.Name);
+                   ?? NewPlaylistPathWithoutOverwrite(_currentPlaylist.Name);
 
         try
         {
-            var pathChanged = !string.Equals(_currentPlaylistPath, path, StringComparison.OrdinalIgnoreCase);
-            await _playlistService.SaveAsync(_currentPlaylist, path);
+            var pathChanged = !PlaylistService.SameSongPath(_currentPlaylistPath, path);
+            await _playlistService.SaveAsync(playlistSnapshot, path);
+            if (mutationGen != _playlistMutationGeneration || !ReferenceEquals(_currentPlaylist, playlistSnapshot))
+                return;
+
             PlaylistCollageRenderer.InvalidateForPlaylist(path);
             _currentPlaylistPath = path;
             _settings.Settings.LastPlaylistPath = path;
@@ -4026,16 +4344,37 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void RefreshSavedPlaylists() => _ = RefreshSavedPlaylistsCoreAsync();
+    private void RefreshSavedPlaylists()
+    {
+        _ = RefreshSavedPlaylistsSafeAsync();
+    }
+
+    private async Task RefreshSavedPlaylistsSafeAsync()
+    {
+        try
+        {
+            await RefreshSavedPlaylistsCoreAsync().ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            AppPaths.WriteDiagnosticLog("refresh-saved-playlists", ex);
+        }
+    }
 
     private async Task RefreshSavedPlaylistsCoreAsync()
     {
-        var previousPath = SelectedSavedPlaylist?.FilePath ?? _currentPlaylistPath;
+        var refreshGen = ++_savedPlaylistsRefreshGeneration;
         var entries = await Task.Run(EnumerateSavedPlaylistEntries).ConfigureAwait(true);
+        if (refreshGen != _savedPlaylistsRefreshGeneration)
+            return;
+
         SavedPlaylists.ReplaceAll(entries);
 
-        if (!string.IsNullOrWhiteSpace(previousPath))
-            SelectSavedPlaylistEntry(previousPath);
+        var targetPath = !string.IsNullOrWhiteSpace(_currentPlaylistPath)
+            ? _currentPlaylistPath
+            : SelectedSavedPlaylist?.FilePath;
+        if (!string.IsNullOrWhiteSpace(targetPath))
+            SelectSavedPlaylistEntry(targetPath);
     }
 
     private static List<SavedPlaylistEntry> EnumerateSavedPlaylistEntries()
@@ -4044,8 +4383,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (!Directory.Exists(AppPaths.PlaylistsFolder))
             return list;
 
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in Directory.EnumerateFiles(AppPaths.PlaylistsFolder, "*.json").OrderBy(Path.GetFileName))
         {
+            var normalizedFile = PlaylistService.NormalizePathKey(file);
+            if (string.IsNullOrEmpty(normalizedFile) || !seenPaths.Add(normalizedFile))
+                continue;
+
             Playlist? pl = null;
             try
             {
@@ -4056,16 +4400,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 // Ignore malformed optional metadata when building sidebar entries.
             }
 
-            var collageTitles = pl?.Songs
-                .Select(s => s.DisplayTitle)
+            var collageTitles = pl?.Songs?
+                .Where(s => s is not null && !string.IsNullOrWhiteSpace(s.FilePath))
+                .GroupBy(s => PlaylistService.NormalizePathKey(s.FilePath), StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First().DisplayTitle)
                 .Where(t => !string.IsNullOrWhiteSpace(t))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Take(4)
                 .ToList();
 
+            var displayName = !string.IsNullOrWhiteSpace(pl?.Name)
+                ? pl.Name.Trim()
+                : Path.GetFileNameWithoutExtension(file);
+
             list.Add(new SavedPlaylistEntry
             {
-                Name = Path.GetFileNameWithoutExtension(file),
+                Name = displayName,
                 FilePath = file,
                 PlaylistId = pl?.Id ?? string.Empty,
                 CoverImagePath = pl?.CoverImagePath,
@@ -4081,7 +4431,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private void SelectSavedPlaylistEntry(string path)
     {
         var match = SavedPlaylists.FirstOrDefault(p =>
-            p.FilePath.Equals(path, StringComparison.OrdinalIgnoreCase));
+            PlaylistService.SameSongPath(p.FilePath, path));
         if (match is null)
             return;
 
@@ -4097,7 +4447,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (_suppressSavedPlaylistSelection || value is null)
             return;
 
-        if (string.Equals(value.FilePath, _currentPlaylistPath, StringComparison.OrdinalIgnoreCase))
+        if (PlaylistService.SameSongPath(value.FilePath, _currentPlaylistPath))
             return;
 
         var path = value.FilePath;
@@ -4105,7 +4455,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             if (_suppressSavedPlaylistSelection
                 || SelectedSavedPlaylist is null
-                || !string.Equals(SelectedSavedPlaylist.FilePath, path, StringComparison.OrdinalIgnoreCase))
+                || !PlaylistService.SameSongPath(SelectedSavedPlaylist.FilePath, path))
                 return;
 
             _ = LoadSelectedPlaylistAsync(path);
@@ -4222,6 +4572,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(PlaybackHotkeyStopLabel));
         OnPropertyChanged(nameof(PlaybackHotkeyPreviousLabel));
         OnPropertyChanged(nameof(PlaybackHotkeyNextLabel));
+        OnPropertyChanged(nameof(PlaybackHotkeyOctaveDownLabel));
+        OnPropertyChanged(nameof(PlaybackHotkeyOctaveUpLabel));
         NotifyTransportTooltips();
     }
 
@@ -4239,7 +4591,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
             PlaybackHotkeySettingsHelper.GetVk(_settings.Settings, PlaybackHotkeyRole.PlayPause),
             PlaybackHotkeySettingsHelper.GetVk(_settings.Settings, PlaybackHotkeyRole.Stop),
             PlaybackHotkeySettingsHelper.GetVk(_settings.Settings, PlaybackHotkeyRole.Previous),
-            PlaybackHotkeySettingsHelper.GetVk(_settings.Settings, PlaybackHotkeyRole.Next));
+            PlaybackHotkeySettingsHelper.GetVk(_settings.Settings, PlaybackHotkeyRole.Next),
+            PlaybackHotkeySettingsHelper.GetVk(_settings.Settings, PlaybackHotkeyRole.OctaveDown),
+            PlaybackHotkeySettingsHelper.GetVk(_settings.Settings, PlaybackHotkeyRole.OctaveUp));
         NotifyPlaybackHotkeyLabels();
     }
 
@@ -4343,6 +4697,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private void StartPlaybackFromCurrentPosition()
     {
         CancelStoppedRecommendationCooldown();
+        EnsureGameForegroundIfRequired();
         // The engine resets its tempo multiplier on stop/load; the UI keeps the
         // saved per-song percent, so re-sync the engine with what is displayed.
         _playback.SetTempoMultiplier(PlaybackTempoPercent / 100.0);
@@ -4351,6 +4706,32 @@ public partial class MainViewModel : ObservableObject, IDisposable
             ChordRollDelayMs,
             _settings.Settings.MinKeyPressDurationMs,
             _settings.Settings.IdenticalKeyGapMs);
+    }
+
+    /// <summary>
+    /// Raises the game when playback needs an active window so notes are not discarded (NTE).
+    /// Silent no-op for background-capable games (WWM, FFXIV).
+    /// </summary>
+    private void EnsureGameForegroundIfRequired()
+    {
+        if (!GameProfiles.Current.RequiresForeground)
+            return;
+
+        if (UseFakeActivation)
+        {
+            if (!_gameWindow.IsGameFocused())
+                _gameWindow.SendFakeActivation();
+            _lastFakeActivationUtc = DateTime.UtcNow;
+            return;
+        }
+
+        _foregroundGraceUntil = DateTime.UtcNow.AddSeconds(2);
+
+        if (_gameWindow.IsGameFocused())
+            return;
+
+        if (!_gameWindow.TryFocusGame(GameWindowTitleContains, out var message))
+            GameConnectionStatus = message;
     }
 
     [RelayCommand]
@@ -4489,10 +4870,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var song = LibrarySongs.FirstOrDefault(s =>
             s.FilePath.Equals(item.FilePath, StringComparison.OrdinalIgnoreCase));
         if (song is null)
+        {
             song = _library.AddFile(item.FilePath, SmartTranspose, StrictNoteRange);
-
-        if (!LibrarySongs.Contains(song))
-            LibrarySongs.Add(song);
+            AddNewSongToLibraryCollection(song);
+        }
 
         await PlaySelected(song);
     }
@@ -4854,8 +5235,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
 
         var song = _nowPlaying;
-        var positionMs = _playback.CurrentPositionMs;
-        var resumeState = _playback.State;
 
         try
         {
@@ -4879,6 +5258,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
             await UiDispatcher.RunAsync(() =>
             {
+                if (!ReferenceEquals(_nowPlaying, song))
+                    return;
+
+                var positionMs = _playback.CurrentPositionMs;
+                var resumeState = _playback.State;
+
                 _suppressPlaybackUi = true;
                 try
                 {
@@ -6249,6 +6634,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private void SetActivePlaybackContext(ActivePlaybackList list, Song song)
     {
         _activePlaybackList = list;
+        _playingListKind = list;
         _activeListIndex = list switch
         {
             ActivePlaybackList.Library => FindSongIndex(GetFilteredLibrarySongs(), song),
@@ -6262,6 +6648,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private void SetActivePlaybackContext(ActivePlaybackList list, CatalogueTrack track)
     {
         _activePlaybackList = list;
+        _playingListKind = list;
         _activeListIndex = FindCatalogueIndex(GetFilteredCatalogueTracks(), track);
     }
 
@@ -6289,6 +6676,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private int ResolveSongListIndex(IReadOnlyList<Song> songs, Song? selected)
     {
+        if (_advanceFromNowPlaying && _nowPlaying is not null)
+        {
+            var liveIndex = FindSongIndex(songs, _nowPlaying);
+            if (liveIndex >= 0)
+                return liveIndex;
+        }
+
         if (_activeListIndex >= 0 && _activeListIndex < songs.Count)
             return _activeListIndex;
 
@@ -6312,6 +6706,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private int ResolveCatalogueListIndex(IReadOnlyList<CatalogueTrack> tracks, CatalogueTrack? selected)
     {
         selected ??= GetNavigationCatalogueTrack();
+
+        if (_advanceFromNowPlaying && _nowPlayingCatalogueTrack is not null)
+        {
+            var liveIndex = FindCatalogueIndex(tracks, _nowPlayingCatalogueTrack);
+            if (liveIndex >= 0)
+                return liveIndex;
+        }
 
         if (_activePlaybackList == ActivePlaybackList.Catalogue &&
             _activeListIndex >= 0 &&
@@ -6418,47 +6819,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void InvalidateShuffleOrder() => _shuffleOrderKey = null;
-
-    private void EnsureShuffleOrder(int count)
+    private int ResolveAdjacentIndex(IReadOnlyList<string> keys, int current, bool forward)
     {
-        var key = $"{ResolveActivePlaybackList()}:{count}";
-        if (_shuffleOrder is not null && _shuffleOrderKey == key && _shuffleOrder.Count == count)
-            return;
-
-        _shuffleOrderKey = key;
-        _shuffleOrder = Enumerable.Range(0, count).OrderBy(_ => Random.Shared.Next()).ToList();
-        _shuffleOrderCursor = -1;
-    }
-
-    private int ResolveAdjacentIndex(int count, int current, bool forward)
-    {
+        var count = keys.Count;
         if (count <= 0)
             return 0;
 
         if (current < 0 || current >= count)
             current = 0;
 
-        if (Shuffle && forward && count > 1)
+        if (Shuffle && count > 1)
         {
-            EnsureShuffleOrder(count);
-            var position = _shuffleOrder!.IndexOf(current);
-            if (position < 0)
-                position = 0;
-
-            _shuffleOrderCursor = (position + 1) % count;
-            return _shuffleOrder[_shuffleOrderCursor];
-        }
-
-        if (Shuffle && !forward && count > 1)
-        {
-            EnsureShuffleOrder(count);
-            var position = _shuffleOrder!.IndexOf(current);
-            if (position < 0)
-                position = 0;
-
-            _shuffleOrderCursor = position <= 0 ? count - 1 : position - 1;
-            return _shuffleOrder[_shuffleOrderCursor];
+            var pick = forward
+                ? _shuffleHistory.Next(keys, current, Random.Shared)
+                : _shuffleHistory.Previous(keys, current);
+            if (pick >= 0)
+                return pick;
         }
 
         return forward
@@ -6540,7 +6916,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private async Task AdvanceActiveListAsync(bool forward, bool autoStart)
     {
-        var listKind = ResolveActivePlaybackList();
+        // Continuing a song that plays (Next, Previous, auto-play): stay in the list it came
+        // from. Only when nothing plays does the list being browsed decide.
+        var listKind = autoStart && _playingListKind != ActivePlaybackList.None
+            ? _playingListKind
+            : ResolveActivePlaybackList();
+        _advanceFromNowPlaying = autoStart;
 
         try
         {
@@ -6556,7 +6937,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     }
 
                     var current = ResolveSongListIndex(songs, GetNavigationSongForList(ActivePlaybackList.Library));
-                    _activeListIndex = ResolveAdjacentIndex(songs.Count, current, forward);
+                    _activeListIndex = ResolveAdjacentIndex(songs.Select(x => x.FilePath).ToList(), current, forward);
                     _activePlaybackList = ActivePlaybackList.Library;
                     var song = songs[_activeListIndex];
                     SyncListSelectionForActivePlayback(ActivePlaybackList.Library, song);
@@ -6575,7 +6956,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     }
 
                     var current = ResolveCatalogueListIndex(tracks, GetNavigationCatalogueTrack());
-                    _activeListIndex = ResolveAdjacentIndex(tracks.Count, current, forward);
+                    _activeListIndex = ResolveAdjacentIndex(tracks.Select(x => x.Id).ToList(), current, forward);
                     _activePlaybackList = ActivePlaybackList.Catalogue;
                     var track = tracks[_activeListIndex];
                     SyncListSelectionForActivePlayback(ActivePlaybackList.Catalogue, catalogueTrack: track);
@@ -6594,7 +6975,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     }
 
                     var current = ResolveCommunityListIndex(communitySongs, GetNavigationCommunitySong());
-                    _activeListIndex = ResolveAdjacentIndex(communitySongs.Count, current, forward);
+                    _activeListIndex = ResolveAdjacentIndex(communitySongs.Select(x => x.Key).ToList(), current, forward);
                     _activePlaybackList = ActivePlaybackList.Community;
                     var communitySong = communitySongs[_activeListIndex];
                     SyncListSelectionForActivePlayback(ActivePlaybackList.Community, communitySong: communitySong);
@@ -6613,7 +6994,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     }
 
                     var current = ResolveSongListIndex(songs, GetNavigationSongForList(ActivePlaybackList.Favorites));
-                    _activeListIndex = ResolveAdjacentIndex(songs.Count, current, forward);
+                    _activeListIndex = ResolveAdjacentIndex(songs.Select(x => x.FilePath).ToList(), current, forward);
                     _activePlaybackList = ActivePlaybackList.Favorites;
                     var song = songs[_activeListIndex];
                     SetPrimaryListSelection(PrimarySelectionSource.Favorites, song);
@@ -6632,7 +7013,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     }
 
                     var current = ResolveSongListIndex(songs, GetNavigationSongForList(ActivePlaybackList.Queue));
-                    _activeListIndex = ResolveAdjacentIndex(songs.Count, current, forward);
+                    _activeListIndex = ResolveAdjacentIndex(songs.Select(x => x.FilePath).ToList(), current, forward);
                     _activePlaybackList = ActivePlaybackList.Queue;
                     var song = songs[_activeListIndex];
                     SyncListSelectionForActivePlayback(ActivePlaybackList.Queue, song);
@@ -6651,7 +7032,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     }
 
                     var current = ResolveSongListIndex(songs, GetNavigationSongForList(ActivePlaybackList.Playlist));
-                    _activeListIndex = ResolveAdjacentIndex(songs.Count, current, forward);
+                    _activeListIndex = ResolveAdjacentIndex(songs.Select(x => x.FilePath).ToList(), current, forward);
                     _activePlaybackList = ActivePlaybackList.Playlist;
                     var song = songs[_activeListIndex];
                     SyncListSelectionForActivePlayback(ActivePlaybackList.Playlist, song);
@@ -6769,12 +7150,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void ReloadHistoryItemsFromStore()
     {
-        HistoryItems.ReplaceAll(_history.Items.ToList());
+        var items = _history.Items.ToList();
+        foreach (var item in items)
+            item.IsNew = ResolveHistoryItemIsNew(item);
+        HistoryItems.ReplaceAll(items);
         RefreshHistoryStats();
     }
 
     private void CommitHistoryEntry(HistoryItem item)
     {
+        item.IsNew = ResolveHistoryItemIsNew(item);
         _history.Record(item);
 
         var existing = -1;
@@ -6794,6 +7179,40 @@ public partial class MainViewModel : ObservableObject, IDisposable
         RefreshHistoryStats();
     }
 
+    private void RefreshHistoryIsNewFlags()
+    {
+        foreach (var item in HistoryItems)
+            item.IsNew = ResolveHistoryItemIsNew(item);
+    }
+
+    private bool ResolveHistoryItemIsNew(HistoryItem item)
+    {
+        if (!string.IsNullOrWhiteSpace(item.FilePath))
+        {
+            var libSong = LibrarySongs.FirstOrDefault(s =>
+                s.FilePath.Equals(item.FilePath, StringComparison.OrdinalIgnoreCase));
+            if (libSong is not null)
+                return libSong.IsNew;
+
+            if (_catalogueByCachedPath.TryGetValue(item.FilePath, out var catTrack))
+                return catTrack.IsNew;
+
+            var normalized = NormalizeTrackedPath(item.FilePath);
+            if (_settings.Settings.LibrarySongAddedAtUtc.TryGetValue(normalized, out var addedUtc))
+                return NormalizeUtcTimestamp(addedUtc) >= DateTime.UtcNow.AddDays(-1);
+        }
+
+        if (!string.IsNullOrWhiteSpace(item.SongTitle))
+        {
+            var matchByTitle = CatalogueTracks.FirstOrDefault(t =>
+                t.DisplayTitle.Equals(item.SongTitle, StringComparison.OrdinalIgnoreCase));
+            if (matchByTitle is not null)
+                return matchByTitle.IsNew;
+        }
+
+        return false;
+    }
+
     private void OnUiTimerTick(object? sender, EventArgs e)
     {
         if (_isPlayingFromSequencer)
@@ -6807,6 +7226,29 @@ public partial class MainViewModel : ObservableObject, IDisposable
         UpdateProgress();
         if (!active)
             return;
+
+        if (_playback.State == PlaybackState.Playing
+            && UseFakeActivation
+            && DateTime.UtcNow - _lastFakeActivationUtc >= TimeSpan.FromMilliseconds(500))
+        {
+            _lastFakeActivationUtc = DateTime.UtcNow;
+            if (!_gameWindow.IsGameFocused())
+                _gameWindow.SendFakeActivation();
+        }
+
+        if (_playback.State == PlaybackState.Playing
+            && GameProfiles.Current.RequiresForeground
+            && !UseFakeActivation
+            && DateTime.UtcNow >= _foregroundGraceUntil
+            && !_gameWindow.IsGameFocused())
+        {
+            _playback.Pause();
+            GameConnectionStatus =
+                $"Paused — {GameProfiles.Current.DisplayName} is not in front. " +
+                "It ignores keys while another window has focus. Click the game, then press play.";
+            _lastPlaybackStatusUtc = DateTime.UtcNow;
+            return;
+        }
 
         if (DateTime.UtcNow - _lastPlaybackStatusUtc < TimeSpan.FromSeconds(2))
             return;
@@ -7075,6 +7517,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         AvailableThemes.Add(new ThemeOption { Id = ThemeService.Sakura, DisplayName = Ui.ThemeSakura });
         AvailableThemes.Add(new ThemeOption { Id = ThemeService.Wuxia, DisplayName = Ui.ThemeWuxia });
         AvailableThemes.Add(new ThemeOption { Id = ThemeService.Ffxiv, DisplayName = Ui.ThemeFfxiv });
+        AvailableThemes.Add(new ThemeOption { Id = ThemeService.Nte, DisplayName = Ui.ThemeNte });
         _suppressThemeChange = true;
         SelectedTheme = AvailableThemes.FirstOrDefault(t =>
                             t.Id.Equals(selectedId, StringComparison.OrdinalIgnoreCase))
@@ -7091,7 +7534,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (settings.UiThemeByGame.Count == 0 && !string.IsNullOrWhiteSpace(settings.UiTheme))
         {
             var legacy = ThemeService.Normalize(settings.UiTheme);
-            if (!legacy.Equals(ThemeService.Ffxiv, StringComparison.OrdinalIgnoreCase))
+            if (!legacy.Equals(ThemeService.Ffxiv, StringComparison.OrdinalIgnoreCase)
+                && !legacy.Equals(ThemeService.Nte, StringComparison.OrdinalIgnoreCase))
                 settings.UiThemeByGame[GameProfiles.WhereWindsMeet.Id] = legacy;
         }
 
@@ -7100,6 +7544,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
             && settings.UiThemeByGame.TryGetValue(GameProfiles.WhereWindsMeet.Id, out var wwmTheme)
             && ThemeService.Normalize(wwmTheme).Equals(ThemeService.Ffxiv, StringComparison.OrdinalIgnoreCase))
             settings.UiThemeByGame.Remove(GameProfiles.WhereWindsMeet.Id);
+
+        // One-time migration: clear fallback themes saved for NTE before Hethereau Neon existed.
+        if (!settings.NteThemeInitialized)
+        {
+            settings.NteThemeInitialized = true;
+            settings.UiThemeByGame.Remove(GameProfiles.NevernessToEverness.Id);
+            settings.UiThemeByGame.Remove(GameProfiles.NevernessToEvernessGuitar.Id);
+            _settings.Save();
+        }
 
         ApplyThemeForGame(GameProfiles.Current);
     }
@@ -7142,6 +7595,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsThemeWuxia));
         OnPropertyChanged(nameof(IsThemeSakura));
         OnPropertyChanged(nameof(IsThemeFfxiv));
+        OnPropertyChanged(nameof(IsThemeNte));
     }
 
     private void RebuildSongSortOptions()
@@ -7483,7 +7937,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedNoteMappingModeChanged(NoteMappingModeOption? value)
     {
-        if (value is not null)
+        // Only a choice made by hand becomes the default for new songs: loading a song that
+        // has its own saved mode must not change what every other song opens with.
+        if (value is not null && !_suppressPlaybackCalibrationChange)
         {
             _settings.Settings.DefaultNoteMappingMode = value.Mode;
             ScheduleSettingsSave();
@@ -7660,9 +8116,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
             if (_nowPlaying is null)
                 return;
 
-            if (_playback.State is PlaybackState.Playing or PlaybackState.Paused)
+            // Also the double-click "prepared at 0:00" state (Stopped): an octave shift or a track
+            // mute made before pressing Play must be in the schedule that starts.
+            if (_songPreparedNotStarted || _playback.State is PlaybackState.Playing or PlaybackState.Paused)
                 await ReprepareCurrentSongScheduleAsync();
         });
+    }
+
+    /// <summary>The background-play experiment only matters for games that need the foreground.</summary>
+    public bool IsSpoofGameFocusAvailable => GameProfiles.Current.RequiresForeground;
+
+    private bool UseFakeActivation => SpoofGameFocus && GameProfiles.Current.RequiresForeground;
+
+    partial void OnSpoofGameFocusChanged(bool value)
+    {
+        _settings.Settings.SpoofGameFocus = value;
+        ScheduleSettingsSave();
     }
 
     public string PlaybackOctaveShiftLabel =>
@@ -7711,7 +8180,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         _settings.Settings.Shuffle = value;
         ScheduleSettingsSave();
-        InvalidateShuffleOrder();
     }
 
     partial void OnRepeatChanged(bool value)
@@ -7909,6 +8377,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         if (value != NavigationSection.MidiEditor)
             Sequencer.StopPlayback();
+
+        if (value == NavigationSection.MidiEditor)
+            _midiSoundEngine.SetActive(true);
+        else if (value != NavigationSection.Practice && !Sequencer.IsPlaying)
+            _midiSoundEngine.SetActive(false);
 
         AudioMic.SetSectionActive(value == NavigationSection.AudioMicPlayer);
 
@@ -8208,6 +8681,27 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        CancelAutoAdvanceTimer();
+        var autoSavePending = CancelPendingAutoSave();
+        if (autoSavePending && !string.IsNullOrWhiteSpace(_currentPlaylistPath))
+        {
+            try
+            {
+                SyncCurrentPlaylistFromUi();
+                _playlistService.Save(_currentPlaylist, _currentPlaylistPath);
+            }
+            catch (Exception ex)
+            {
+                AppPaths.WriteDiagnosticLog("playlist-dispose-save", ex);
+            }
+        }
+        try
+        {
+            _settingsSaveDebounce?.Cancel();
+            _settingsSaveDebounce?.Dispose();
+        }
+        catch { }
+
         _uiTimer.Stop();
         _stoppedRecommendationTimer?.Stop();
         _globalHotkey.Dispose();

@@ -49,6 +49,8 @@ public static class UiText
     public const string SettingsPlayback = "Settings_Playback";
     public const string SettingsLiveMidi = "Settings_LiveMidi";
     public const string SettingsLiveMidiHint = "Settings_LiveMidiHint";
+    public const string SettingsSpoofGameFocus = "Settings_SpoofGameFocus";
+    public const string SettingsSpoofGameFocusHint = "Settings_SpoofGameFocusHint";
     public const string SettingsLiveMidiDevice = "Settings_LiveMidiDevice";
     public const string SettingsLiveMidiRefresh = "Settings_LiveMidiRefresh";
     public const string SettingsLiveMidiNoDevices = "Settings_LiveMidiNoDevices";
@@ -155,6 +157,8 @@ public static class UiText
     public const string SettingsHotkeyStop = "Settings_HotkeyStop";
     public const string SettingsHotkeyPrevious = "Settings_HotkeyPrevious";
     public const string SettingsHotkeyNext = "Settings_HotkeyNext";
+    public const string SettingsHotkeyOctaveDown = "Settings_HotkeyOctaveDown";
+    public const string SettingsHotkeyOctaveUp = "Settings_HotkeyOctaveUp";
     public const string SettingsHotkeyReset = "Settings_HotkeyReset";
     public const string PreviousTooltip = "Previous_Tooltip";
     public const string NextTooltip = "Next_Tooltip";
@@ -226,6 +230,7 @@ public static class UiText
     public const string ThemeSakura = "Theme_Sakura";
     public const string ThemeWuxia = "Theme_Wuxia";
     public const string ThemeFfxiv = "Theme_Ffxiv";
+    public const string ThemeNte = "Theme_Nte";
     public const string LibrarySearch = "Library_Search";
     public const string LibraryImport = "Library_Import";
     public const string LibraryImportTooltip = "Library_ImportTooltip";
@@ -334,6 +339,8 @@ public static class UiText
     public const string UpdateOverlayDownloading = "UpdateOverlay_Downloading";
     public const string UpdateOverlaySaved = "UpdateOverlay_Saved";
     public const string UpdateOverlayClosing = "UpdateOverlay_Closing";
+    public const string UpdateOverlayInstalling = "UpdateOverlay_Installing";
+    public const string UpdateOverlayRestarting = "UpdateOverlay_Restarting";
     public const string UpdateOverlayFailed = "UpdateOverlay_Failed";
     public const string UpdateOverlayExtractHint = "UpdateOverlay_ExtractHint";
     public const string PatreonRewardsTitle = "PatreonRewards_Title";

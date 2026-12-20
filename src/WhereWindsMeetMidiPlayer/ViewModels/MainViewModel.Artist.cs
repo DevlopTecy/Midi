@@ -385,7 +385,7 @@ public sealed partial class MainViewModel
                 else if (card.CommunitySong is not null)
                 {
                     var path = card.CommunitySong.Origin == CommunityOrigin.Debra && card.CommunitySong.DebraTrack is not null
-                        ? await _discordCatalogue.ResolvePlayablePathAsync(card.CommunitySong.DebraTrack, _discordCredentials?.BotToken)
+                        ? await _gitHubCatalogue.ResolvePlayablePathAsync(card.CommunitySong.DebraTrack)
                         : await _communityCatalogue.DownloadToCacheAsync(card.CommunitySong);
                     var song = await Task.Run(() =>
                         _library.AddFile(path, SmartTranspose, StrictNoteRange, card.CommunitySong.DisplayTitle));

@@ -118,7 +118,11 @@ public partial class MainViewModel
         {
             var progress = new Progress<(int Page, int TotalPages)>(p =>
                 CommunityStatusText = L.F(UiText.CommunityFetchProgress, p.Page, p.TotalPages));
+            var previousBmp = _communityBmpSongs.Count > 0
+                ? _communityBmpSongs
+                : await Task.Run(() => _communityCatalogue.LoadIndex()).ConfigureAwait(false);
             var bmp = await _communityCatalogue.FetchBmpSoloCatalogueAsync(progress).ConfigureAwait(false);
+            ApplyCommunityDiscoveryTimestamps(bmp, previousBmp);
             await Task.Run(() => _communityCatalogue.SaveIndex(bmp)).ConfigureAwait(false);
 
             await UiDispatcher.RunAsync(() => _communityBmpSongs = bmp).ConfigureAwait(false);
@@ -142,6 +146,30 @@ public partial class MainViewModel
         finally
         {
             await UiDispatcher.RunAsync(() => IsCommunityLoading = false).ConfigureAwait(false);
+        }
+    }
+
+    private static void ApplyCommunityDiscoveryTimestamps(
+        IReadOnlyList<CommunitySong> fresh,
+        IReadOnlyList<CommunitySong> previous)
+    {
+        if (previous.Count == 0)
+            return;
+
+        var seenByKey = new Dictionary<string, DateTime?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var prev in previous)
+        {
+            if (!string.IsNullOrWhiteSpace(prev.Key))
+                seenByKey.TryAdd(prev.Key, prev.FirstSeenAtUtc);
+        }
+
+        var now = DateTime.UtcNow;
+        foreach (var song in fresh)
+        {
+            if (seenByKey.TryGetValue(song.Key, out var firstSeen))
+                song.FirstSeenAtUtc = firstSeen;
+            else
+                song.FirstSeenAtUtc = now;
         }
     }
 
@@ -384,6 +412,7 @@ public partial class MainViewModel
     private void SetActivePlaybackContext(ActivePlaybackList list, CommunitySong song)
     {
         _activePlaybackList = list;
+        _playingListKind = list;
         _activeListIndex = FindCommunityIndex(GetFilteredCommunitySongs(), song);
     }
 
@@ -401,6 +430,13 @@ public partial class MainViewModel
     private int ResolveCommunityListIndex(IReadOnlyList<CommunitySong> songs, CommunitySong? selected)
     {
         selected ??= GetNavigationCommunitySong();
+
+        if (_advanceFromNowPlaying && _nowPlayingCommunitySong is not null)
+        {
+            var liveIndex = FindCommunityIndex(songs, _nowPlayingCommunitySong);
+            if (liveIndex >= 0)
+                return liveIndex;
+        }
 
         if (_activePlaybackList == ActivePlaybackList.Community &&
             _activeListIndex >= 0 &&
@@ -432,6 +468,9 @@ public partial class MainViewModel
     /// <summary>Double-click: download + load the song paused at 0:00 without starting it.</summary>
     public Task PrepareCommunitySongAsync(CommunitySong? song) => PlayCommunitySongCoreAsync(song, startPlayback: false);
 
+    public Task OpenCommunitySongFromDoubleClickAsync(CommunitySong? song) =>
+        PlayCommunitySongCoreAsync(song, DoubleClickStartsPlayback);
+
     private async Task PlayCommunitySongCoreAsync(CommunitySong? song, bool startPlayback)
     {
         song ??= GetNavigationCommunitySong();
@@ -442,7 +481,7 @@ public partial class MainViewModel
         {
             CommunityStatusText = L.F(UiText.CommunityDownloading, song.DisplayTitle);
             var path = song.Origin == CommunityOrigin.Debra && song.DebraTrack is not null
-                ? await _discordCatalogue.ResolvePlayablePathAsync(song.DebraTrack, _discordCredentials?.BotToken)
+                ? await _gitHubCatalogue.ResolvePlayablePathAsync(song.DebraTrack)
                 : await _communityCatalogue.DownloadToCacheAsync(song);
 
             var librarySong = await Task.Run(() =>

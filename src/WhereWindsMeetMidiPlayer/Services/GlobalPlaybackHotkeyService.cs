@@ -22,6 +22,8 @@ public sealed class GlobalPlaybackHotkeyService : IDisposable
     private uint _vkStop = PlaybackHotkeyDefaults.Stop;
     private uint _vkPrevious = PlaybackHotkeyDefaults.Previous;
     private uint _vkNext = PlaybackHotkeyDefaults.Next;
+    private uint _vkOctaveDown = PlaybackHotkeyDefaults.OctaveDown;
+    private uint _vkOctaveUp = PlaybackHotkeyDefaults.OctaveUp;
 
     private readonly GameWindowService _gameWindow;
     private readonly Func<bool> _isHotkeyContextActive;
@@ -30,6 +32,8 @@ public sealed class GlobalPlaybackHotkeyService : IDisposable
     private readonly Action _onStop;
     private readonly Action _onPrevious;
     private readonly Action _onNext;
+    private readonly Action _onOctaveDown;
+    private readonly Action _onOctaveUp;
     private readonly Action _onSeekBackward;
     private readonly Action _onSeekForward;
     private readonly Dispatcher _dispatcher;
@@ -45,6 +49,8 @@ public sealed class GlobalPlaybackHotkeyService : IDisposable
         Action onStop,
         Action onPrevious,
         Action onNext,
+        Action onOctaveDown,
+        Action onOctaveUp,
         Action onSeekBackward,
         Action onSeekForward,
         Dispatcher dispatcher)
@@ -56,17 +62,21 @@ public sealed class GlobalPlaybackHotkeyService : IDisposable
         _onStop = onStop;
         _onPrevious = onPrevious;
         _onNext = onNext;
+        _onOctaveDown = onOctaveDown;
+        _onOctaveUp = onOctaveUp;
         _onSeekBackward = onSeekBackward;
         _onSeekForward = onSeekForward;
         _dispatcher = dispatcher;
     }
 
-    public void SetVirtualKeys(int playPause, int stop, int previous, int next)
+    public void SetVirtualKeys(int playPause, int stop, int previous, int next, int octaveDown, int octaveUp)
     {
         _vkPlayPause = (uint)playPause;
         _vkStop = (uint)stop;
         _vkPrevious = (uint)previous;
         _vkNext = (uint)next;
+        _vkOctaveDown = (uint)octaveDown;
+        _vkOctaveUp = (uint)octaveUp;
     }
 
     public void Start()
@@ -128,6 +138,9 @@ public sealed class GlobalPlaybackHotkeyService : IDisposable
         }
     }
 
+    /// <summary>Whether an octave hotkey has a song to act on; when false the key is not swallowed.</summary>
+    public Func<bool>? CanShiftOctave { get; set; }
+
     private IntPtr HookCallback(int nCode, IntPtr wParam, IntPtr lParam)
     {
         // Alt+key arrives as WM_SYSKEYDOWN — needed for the Alt+arrow seek keys.
@@ -179,6 +192,22 @@ public sealed class GlobalPlaybackHotkeyService : IDisposable
         if (vk == _vkNext)
         {
             _dispatcher.BeginInvoke(_onNext);
+            return (IntPtr)1;
+        }
+
+        // With no song loaded an octave key has nothing to shift: leave it to the game
+        // (F7/F8 target party members in FFXIV by default).
+        var canShiftOctave = CanShiftOctave?.Invoke() ?? true;
+
+        if (vk == _vkOctaveDown && canShiftOctave)
+        {
+            _dispatcher.BeginInvoke(_onOctaveDown);
+            return (IntPtr)1;
+        }
+
+        if (vk == _vkOctaveUp && canShiftOctave)
+        {
+            _dispatcher.BeginInvoke(_onOctaveUp);
             return (IntPtr)1;
         }
 

@@ -34,6 +34,7 @@ public sealed partial class MainViewModel
         : $"Show all {TotalArtistsCount} artists  ▾";
 
     private bool _chartFetchStarted;
+    private int _chartRotationNonce;
     private IReadOnlyList<OnlineChartRankingService.OnlineChartEntry> _latestOnlineCharts = [];
 
     public string OverviewGreetingText
@@ -50,9 +51,7 @@ public sealed partial class MainViewModel
     public string OverviewMadeForHeading => $"Made For {ProfileNickname}";
 
     public string OverviewRankingSubtitle =>
-        _latestOnlineCharts.Count > 0
-            ? "Matched with Apple Music Top 100 Charts"
-            : "Most Popular in Debra & Community";
+        OnlineChartRankingService.FormatRankingSubtitle(_latestOnlineCharts);
 
     public void RefreshOverviewShelves()
     {
@@ -107,20 +106,23 @@ public sealed partial class MainViewModel
             OnPropertyChanged(nameof(OverviewRankingSubtitle));
         }
 
-        if (_chartFetchStarted || CatalogueTracks.Count == 0)
+        if (_chartFetchStarted || (CatalogueTracks.Count == 0 && CommunitySongs.Count == 0))
             return;
 
         _chartFetchStarted = true;
-        _ = LoadOnlineChartsAndRefreshRankingsAsync();
+        _ = LoadOnlineChartsAndRefreshRankingsAsync(forceRefresh: false);
     }
 
-    private async Task LoadOnlineChartsAndRefreshRankingsAsync()
+    private async Task LoadOnlineChartsAndRefreshRankingsAsync(bool forceRefresh = false)
     {
         try
         {
-            var charts = await OnlineChartRankingService.Instance.EnsureChartsLoadedAsync().ConfigureAwait(false);
+            var charts = await OnlineChartRankingService.Instance.EnsureChartsLoadedAsync(forceRefresh).ConfigureAwait(false);
             if (charts.Count == 0)
+            {
+                _chartFetchStarted = false;
                 return;
+            }
 
             await UiDispatcher.RunAsync(() =>
             {
@@ -133,7 +135,7 @@ public sealed partial class MainViewModel
         }
         catch
         {
-            // Keep existing local/community ranking smoothly on failure.
+            _chartFetchStarted = false;
         }
     }
 
@@ -296,86 +298,60 @@ public sealed partial class MainViewModel
         var ranked = new List<OverviewRankedTrackCard>(10);
         var usedTitles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        var availablePool = new List<(OverviewTrackCard Card, string SearchText)>();
+        var availablePool = new List<(OverviewTrackCard Card, string SearchText)>(CatalogueTracks.Count + CommunitySongs.Count);
         foreach (var ct in CatalogueTracks)
         {
             var card = CreateCardFromCatalogue(ct);
-            availablePool.Add((card, OnlineChartRankingService.NormalizeText($"{ct.DisplayTitle} {ct.StyleName}")));
+            availablePool.Add((card, OnlineChartRankingService.NormalizeText($"{ct.DisplayTitle} {ct.CleanStyleName} {ct.StyleName}")));
         }
         foreach (var cs in CommunitySongs)
         {
             var card = CreateCardFromCommunity(cs);
-            availablePool.Add((card, OnlineChartRankingService.NormalizeText($"{card.FullTitle} {cs.Artist} {cs.SourceWork}")));
+            availablePool.Add((card, OnlineChartRankingService.NormalizeText($"{card.FullTitle} {cs.Artist} {cs.SourceWork} {cs.Genre}")));
         }
 
-        // 1. Live online Apple Music / iTunes chart matches first!
+        // 1. Live multi-source chart matches first (Apple Music, iTunes Anime/OST/Pop, Deezer, Billboard, ListenBrainz).
         var charts = _latestOnlineCharts.Count > 0
             ? _latestOnlineCharts
             : OnlineChartRankingService.Instance.GetCachedEntriesSnapshot();
 
         if (charts.Count > 0 && availablePool.Count > 0)
         {
-            var chartHits = OnlineChartRankingService.MatchChartsAgainstAvailable(charts, availablePool, maxResults: 10);
+            var chartHits = OnlineChartRankingService.MatchChartsAgainstAvailable(
+                charts,
+                availablePool,
+                maxResults: 10,
+                rotationSeed: _chartRotationNonce);
+
             foreach (var hit in chartHits)
             {
                 if (ranked.Count >= 10 || !usedTitles.Add(hit.Card.FullTitle))
                     continue;
+                var badge = !string.IsNullOrWhiteSpace(hit.Badge)
+                    ? hit.Badge
+                    : $"{hit.Entry.Region} #{hit.Entry.Position}";
                 ranked.Add(new OverviewRankedTrackCard
                 {
                     Rank = ranked.Count + 1,
-                    RankBadge = $"{hit.Entry.Region} #{hit.Entry.Position}",
+                    RankBadge = badge,
                     Track = hit.Card
                 });
             }
         }
 
-        // 2. Fill remaining slots up to #10 with most downloaded Community & curated top hits.
-        foreach (var cs in CommunitySongs.OrderByDescending(c => c.Downloads))
-        {
-            if (ranked.Count >= 10)
-                break;
-            var card = CreateCardFromCommunity(cs);
-            if (!usedTitles.Add(card.FullTitle))
-                continue;
-            ranked.Add(new OverviewRankedTrackCard
-            {
-                Rank = ranked.Count + 1,
-                RankBadge = cs.Downloads > 0 ? $"{cs.Downloads} plays" : "Popular",
-                Track = card
-            });
-        }
-
-        foreach (var ct in CatalogueTracks)
-        {
-            if (ranked.Count >= 10)
-                break;
-            var card = CreateCardFromCatalogue(ct);
-            if (!usedTitles.Add(card.FullTitle))
-                continue;
-            ranked.Add(new OverviewRankedTrackCard
-            {
-                Rank = ranked.Count + 1,
-                RankBadge = string.IsNullOrWhiteSpace(card.BadgeText) ? "Top Pick" : card.BadgeText,
-                Track = card
-            });
-        }
-
+        // 2. Fill remaining slots up to #10 with deduplicated, seasonal-capped, popularity-weighted variety picks.
         if (ranked.Count < 10)
         {
-            foreach (var song in LibrarySongs)
-            {
-                if (ranked.Count >= 10)
-                    break;
-                var card = CreateCardFromSong(song, "Library");
-                if (!usedTitles.Add(card.FullTitle))
-                    continue;
-                ranked.Add(new OverviewRankedTrackCard
-                {
-                    Rank = ranked.Count + 1,
-                    RankBadge = "Library",
-                    Track = card
-                });
-            }
+            OnlineChartRankingService.FillVarietySlotsToTarget(
+                ranked,
+                CommunitySongs,
+                CatalogueTracks,
+                LibrarySongs,
+                CreateCardFromCommunity,
+                ct => CreateCardFromCatalogue(ct),
+                CreateCardFromSong,
+                targetCount: 10,
+                rotationSeed: _chartRotationNonce);
         }
 
         OverviewTopRankedTracks.Clear();
@@ -664,8 +640,18 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private void RefreshOverview()
     {
+        _chartRotationNonce++;
         _chartFetchStarted = false;
         RefreshOverviewShelves();
+    }
+
+    [RelayCommand]
+    private async Task RefreshTopChartsAsync()
+    {
+        _chartRotationNonce++;
+        BuildTop10RankedShelf();
+        _chartFetchStarted = true;
+        await LoadOnlineChartsAndRefreshRankingsAsync(forceRefresh: true);
     }
 
     [RelayCommand]

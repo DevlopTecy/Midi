@@ -117,8 +117,20 @@
                            Stretch="UniformToFill"
                            RenderOptions.BitmapScalingMode="HighQuality"/>
                 </Border>
-                <TextBlock Grid.Column="1" Style="{StaticResource Text.SongRowTitle}" Text="{Binding DisplayTitle}"
-                           ToolTip="{Binding DisplayTitle}"/>
+                <Grid Grid.Column="1" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Style="{StaticResource Text.SongRowTitle}" Text="{Binding DisplayTitle}"
+                               ToolTip="{Binding DisplayTitle}"/>
+                    <Border Grid.Column="1" Background="{DynamicResource Brush.NewBadge}" CornerRadius="4"
+                            Padding="5,1" Margin="8,0,6,0" VerticalAlignment="Center"
+                            Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding DataContext.Ui.CatalogueNewBadge, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=NEW, Mode=OneWay}"
+                                   FontSize="9" FontWeight="Bold" Foreground="{DynamicResource Brush.NewBadgeText}"/>
+                    </Border>
+                </Grid>
                 <Button Grid.Column="2" Content="▶" Style="{StaticResource Button.Icon.Row}" VerticalAlignment="Center"
                         CommandParameter="{Binding}"
                         ToolTip="{Binding DataContext.Ui.PlayTooltip, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}"
@@ -133,8 +145,20 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="♪" Foreground="{DynamicResource Brush.Gold}" FontSize="13" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                <TextBlock Grid.Column="1" Style="{StaticResource Text.SongRowTitle}" Text="{Binding DisplayTitle}"
-                           ToolTip="{Binding DisplayTitle}"/>
+                <Grid Grid.Column="1" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Style="{StaticResource Text.SongRowTitle}" Text="{Binding DisplayTitle}"
+                               ToolTip="{Binding DisplayTitle}"/>
+                    <Border Grid.Column="1" Background="{DynamicResource Brush.NewBadge}" CornerRadius="4"
+                            Padding="5,1" Margin="8,0,6,0" VerticalAlignment="Center"
+                            Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding DataContext.Ui.CatalogueNewBadge, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=NEW, Mode=OneWay}"
+                                   FontSize="9" FontWeight="Bold" Foreground="{DynamicResource Brush.NewBadgeText}"/>
+                    </Border>
+                </Grid>
             </Grid>
         </DataTemplate>
 
@@ -159,16 +183,21 @@
 
                 <!-- Clean Two-Line Song + Artist Typography -->
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Style="{StaticResource Text.SongRowTitle}" Text="{Binding SongName}"
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Style="{StaticResource Text.SongRowTitle}" Text="{Binding SongName}"
                                    FontSize="13.5" FontWeight="SemiBold"
                                    ToolTip="{Binding DisplayTitle}"/>
-                        <Border Background="{DynamicResource Brush.ToggleCheckedBackground}" BorderBrush="{DynamicResource Brush.GoldDim}" BorderThickness="1"
-                                CornerRadius="4" Padding="5,1" Margin="8,0,0,0" VerticalAlignment="Center"
+                        <Border Grid.Column="1" Background="{DynamicResource Brush.NewBadge}" CornerRadius="4"
+                                Padding="5,1" Margin="8,0,0,0" VerticalAlignment="Center"
                                 Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}}">
-                            <TextBlock Text="NEW" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource Brush.Gold}"/>
+                            <TextBlock Text="{Binding DataContext.Ui.CatalogueNewBadge, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=NEW, Mode=OneWay}"
+                                       FontSize="9" FontWeight="Bold" Foreground="{DynamicResource Brush.NewBadgeText}"/>
                         </Border>
-                    </StackPanel>
+                    </Grid>
                     <TextBlock Text="{Binding SubtitleText}" FontSize="11.5"
                                Foreground="{DynamicResource Brush.TextMuted}"
                                Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
@@ -251,7 +280,6 @@
             <Grid VerticalAlignment="Center" Background="Transparent">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
@@ -263,22 +291,28 @@
                            Stretch="UniformToFill"
                            RenderOptions.BitmapScalingMode="HighQuality"/>
                 </Border>
-                <Border Grid.Column="1" Background="{DynamicResource Brush.NewBadge}" CornerRadius="4"
-                        Padding="6,2" Margin="0,0,8,0" VerticalAlignment="Center"
-                        Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="{Binding DataContext.Ui.CatalogueNewBadge, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}"
-                               FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource Brush.NewBadgeText}"/>
-                </Border>
-                <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                    <TextBlock Style="{StaticResource Text.SongRowTitle}" Text="{Binding DisplayTitle}"
-                               ToolTip="{Binding DisplayTitle}"/>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Style="{StaticResource Text.SongRowTitle}" Text="{Binding DisplayTitle}"
+                                   ToolTip="{Binding DisplayTitle}"/>
+                        <Border Grid.Column="1" Background="{DynamicResource Brush.NewBadge}" CornerRadius="4"
+                                Padding="5,1" Margin="8,0,0,0" VerticalAlignment="Center"
+                                Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{Binding DataContext.Ui.CatalogueNewBadge, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=NEW, Mode=OneWay}"
+                                       FontSize="9" FontWeight="Bold" Foreground="{DynamicResource Brush.NewBadgeText}"/>
+                        </Border>
+                    </Grid>
                     <TextBlock FontSize="11" Foreground="{DynamicResource Brush.TextMuted}"
                                TextTrimming="CharacterEllipsis" Margin="0,2,0,0">
                         <Run Text="{Binding DisplayArtist, Mode=OneWay}"/><Run Text="  ·  "/><Run
                             Text="{Binding Creator, Mode=OneWay}" Foreground="{DynamicResource Brush.Gold}"/>
                     </TextBlock>
                 </StackPanel>
-                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,6,0">
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,6,0">
                     <Border Background="{DynamicResource Brush.BgElevated}" CornerRadius="6" Padding="8,2" Margin="0,0,8,0"
                             Visibility="{Binding HasGenre, Converter={StaticResource BoolToVis}}">
                         <TextBlock Text="{Binding Genre}" FontSize="10.5" Foreground="{DynamicResource Brush.TextMuted}"/>
@@ -286,7 +320,7 @@
                     <TextBlock Text="{Binding DurationDisplay}" FontSize="11.5" Foreground="{DynamicResource Brush.TextMuted}"
                                VerticalAlignment="Center" MinWidth="38" TextAlignment="Right"/>
                 </StackPanel>
-                <Button Grid.Column="4" Content="▶" Style="{StaticResource Button.Icon.Row}" VerticalAlignment="Center"
+                <Button Grid.Column="3" Content="▶" Style="{StaticResource Button.Icon.Row}" VerticalAlignment="Center"
                         CommandParameter="{Binding}"
                         ToolTip="{Binding DataContext.Ui.PlayTooltip, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}"
                         Click="SongRowPlay_OnClick"/>
@@ -313,11 +347,18 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="♥" Foreground="{DynamicResource Brush.HeartRed}" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center"
                                    Visibility="{Binding IsFavorite, Converter={StaticResource BoolToVis}}"/>
                         <TextBlock Grid.Column="1" Style="{StaticResource Text.SongRowTitle}" FontSize="12.5" Text="{Binding DisplayTitle}"
                                    ToolTip="{Binding DisplayTitle}"/>
+                        <Border Grid.Column="2" Background="{DynamicResource Brush.NewBadge}" CornerRadius="4"
+                                Padding="5,1" Margin="6,0,4,0" VerticalAlignment="Center"
+                                Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{Binding DataContext.Ui.CatalogueNewBadge, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=NEW, Mode=OneWay}"
+                                       FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource Brush.NewBadgeText}"/>
+                        </Border>
                     </Grid>
                     <TextBlock FontSize="11" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,2,0,0">
                         <Run Text="Track #"/><Run Text="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=(ItemsControl.AlternationIndex), Converter={StaticResource IndexPlusOneConverter}, Mode=OneWay}"/>
@@ -394,11 +435,18 @@
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <TextBlock Grid.Column="0" Text="♥" Foreground="{DynamicResource Brush.HeartRed}" FontSize="11" Margin="0,0,5,0" VerticalAlignment="Center"
                                    Visibility="{Binding IsFavorite, Converter={StaticResource BoolToVis}}"/>
                         <TextBlock Grid.Column="1" Style="{StaticResource Text.SongRowTitle}" FontSize="12.5" Text="{Binding DisplayTitle}"
                                    ToolTip="{Binding DisplayTitle}"/>
+                        <Border Grid.Column="2" Background="{DynamicResource Brush.NewBadge}" CornerRadius="4"
+                                Padding="5,1" Margin="6,0,4,0" VerticalAlignment="Center"
+                                Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{Binding DataContext.Ui.CatalogueNewBadge, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=NEW, Mode=OneWay}"
+                                       FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource Brush.NewBadgeText}"/>
+                        </Border>
                     </Grid>
                     <TextBlock FontSize="11" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,2,0,0">
                         <Run Text="Track #"/><Run Text="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=(ItemsControl.AlternationIndex), Converter={StaticResource IndexPlusOneConverter}, Mode=OneWay}"/>
@@ -534,7 +582,7 @@
                                 Command="{Binding ShowHelpCommand}" ToolTip="{Binding Ui.HelpTooltip}"
                                 FontWeight="SemiBold" FontSize="13" Margin="0,0,8,0"/>
 
-                        <!-- Game Profile Selector (WWM / FFXIV — crisp rounded square frame, synced to SelectedGameProfile) -->
+                        <!-- Game Profile Selector (WWM / FFXIV / NTE — crisp rounded square frame, synced to SelectedGameProfile) -->
                         <Border Background="{DynamicResource Brush.HeaderChipBackground}"
                                 BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1"
                                 CornerRadius="7" Height="32" Padding="5,0,4,0" VerticalAlignment="Center"
@@ -545,7 +593,7 @@
                                     <Image x:Name="HeaderLogoImage" Source="{Binding SelectedGameLogoImage}" Stretch="UniformToFill"
                                            RenderOptions.BitmapScalingMode="HighQuality"/>
                                 </Border>
-                                <controls:DebraFastDropdown Width="72" MinHeight="28" Height="28" ShowBorder="False"
+                                <controls:DebraFastDropdown Width="86" MinHeight="28" Height="28" ShowBorder="False"
                                                             VerticalAlignment="Center"
                                                             ItemsSource="{Binding GameOptions}"
                                                             SelectedItem="{Binding SelectedGameProfile, Mode=TwoWay}"
@@ -767,10 +815,10 @@
                                                                    Foreground="{DynamicResource Brush.TextMuted}" Margin="0,3,16,0" TextWrapping="Wrap"/>
                                                     </StackPanel>
 
-                                                    <UniformGrid Grid.Column="1" Columns="3">
+                                                    <UniformGrid Grid.Column="1" Columns="2">
                                                         <!-- Card 1: Dark Obsidian -->
                                                         <Button Command="{Binding SelectThemeByIdCommand}" CommandParameter="wuxia"
-                                                                Cursor="Hand" Margin="0,0,10,0" Background="Transparent" BorderThickness="0">
+                                                                Cursor="Hand" Margin="0,0,6,6" Background="Transparent" BorderThickness="0">
                                                             <Button.Template>
                                                                 <ControlTemplate TargetType="Button">
                                                                     <Border x:Name="CardBd" Background="{DynamicResource Brush.BgElevated}" CornerRadius="10"
@@ -810,7 +858,7 @@
 
                                                         <!-- Card 2: Pearl Light -->
                                                         <Button Command="{Binding SelectThemeByIdCommand}" CommandParameter="sakura"
-                                                                Cursor="Hand" Margin="5,0,5,0" Background="Transparent" BorderThickness="0">
+                                                                Cursor="Hand" Margin="6,0,0,6" Background="Transparent" BorderThickness="0">
                                                             <Button.Template>
                                                                 <ControlTemplate TargetType="Button">
                                                                     <Border x:Name="CardBd" Background="{DynamicResource Brush.BgElevated}" CornerRadius="10"
@@ -850,7 +898,7 @@
 
                                                         <!-- Card 3: Midnight Crystal (FFXIV) -->
                                                         <Button Command="{Binding SelectThemeByIdCommand}" CommandParameter="ffxiv"
-                                                                Cursor="Hand" Margin="10,0,0,0" Background="Transparent" BorderThickness="0">
+                                                                Cursor="Hand" Margin="0,6,6,0" Background="Transparent" BorderThickness="0">
                                                             <Button.Template>
                                                                 <ControlTemplate TargetType="Button">
                                                                     <Border x:Name="CardBd" Background="{DynamicResource Brush.BgElevated}" CornerRadius="10"
@@ -880,6 +928,46 @@
                                                                             <Setter TargetName="CardBd" Property="BorderBrush" Value="{DynamicResource Brush.GoldDim}"/>
                                                                         </Trigger>
                                                                         <DataTrigger Binding="{Binding IsThemeFfxiv}" Value="True">
+                                                                            <Setter TargetName="CardBd" Property="BorderBrush" Value="{DynamicResource Brush.Gold}"/>
+                                                                            <Setter TargetName="Badge" Property="Visibility" Value="Visible"/>
+                                                                        </DataTrigger>
+                                                                    </ControlTemplate.Triggers>
+                                                                </ControlTemplate>
+                                                            </Button.Template>
+                                                        </Button>
+
+                                                        <!-- Card 4: Hethereau Neon (NTE) -->
+                                                        <Button Command="{Binding SelectThemeByIdCommand}" CommandParameter="nte"
+                                                                Cursor="Hand" Margin="6,6,0,0" Background="Transparent" BorderThickness="0">
+                                                            <Button.Template>
+                                                                <ControlTemplate TargetType="Button">
+                                                                    <Border x:Name="CardBd" Background="{DynamicResource Brush.BgElevated}" CornerRadius="10"
+                                                                            BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1.5" Padding="10,10,10,8">
+                                                                        <StackPanel>
+                                                                            <Border Height="54" CornerRadius="6" Background="#0B0D17" BorderBrush="#2A3152" BorderThickness="1" Padding="6">
+                                                                                <Grid>
+                                                                                    <Border Width="22" HorizontalAlignment="Left" Background="#080A12" CornerRadius="3"/>
+                                                                                    <StackPanel Margin="28,4,4,0">
+                                                                                        <Border Height="7" Width="54" HorizontalAlignment="Left" Background="#22D3EE" CornerRadius="3" Margin="0,0,0,5"/>
+                                                                                        <Border Height="5" Width="72" HorizontalAlignment="Left" Background="#9333EA" CornerRadius="2" Margin="0,0,0,4"/>
+                                                                                        <Border Height="5" Width="46" HorizontalAlignment="Left" Background="#181C30" CornerRadius="2"/>
+                                                                                    </StackPanel>
+                                                                                    <Border x:Name="Badge" Width="16" Height="16" CornerRadius="8" Background="{DynamicResource Brush.Gold}"
+                                                                                            HorizontalAlignment="Right" VerticalAlignment="Top" Visibility="Collapsed">
+                                                                                        <TextBlock Text="✓" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource Brush.OnGold}"
+                                                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                                    </Border>
+                                                                                </Grid>
+                                                                            </Border>
+                                                                            <TextBlock Text="Hethereau Neon" FontSize="11.5" FontWeight="SemiBold"
+                                                                                       Foreground="{DynamicResource Brush.TextPrimary}" HorizontalAlignment="Center" Margin="0,7,0,0"/>
+                                                                        </StackPanel>
+                                                                    </Border>
+                                                                    <ControlTemplate.Triggers>
+                                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                                            <Setter TargetName="CardBd" Property="BorderBrush" Value="{DynamicResource Brush.GoldDim}"/>
+                                                                        </Trigger>
+                                                                        <DataTrigger Binding="{Binding IsThemeNte}" Value="True">
                                                                             <Setter TargetName="CardBd" Property="BorderBrush" Value="{DynamicResource Brush.Gold}"/>
                                                                             <Setter TargetName="Badge" Property="Visibility" Value="Visible"/>
                                                                         </DataTrigger>
@@ -1024,6 +1112,21 @@
                                                     </StackPanel>
                                                     <TextBox Grid.Column="1" Text="{Binding AutoPlayNextDelaySeconds, UpdateSourceTrigger=LostFocus}" Style="{StaticResource TextBox.Search.Compact}" VerticalAlignment="Center"/>
                                                 </Grid>
+
+                                                <StackPanel Margin="0,16,0,0" Visibility="{Binding IsSpoofGameFocusAvailable, Converter={StaticResource BoolToVis}}">
+                                                    <Border Height="1" Background="{DynamicResource Brush.Border}" Opacity="0.55" Margin="0,0,0,14"/>
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="72"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Ui.SettingsSpoofGameFocus}" FontSize="13.5" FontWeight="SemiBold" Foreground="{DynamicResource Brush.TextPrimary}"/>
+                                                            <TextBlock Text="{Binding Ui.SettingsSpoofGameFocusHint}" FontSize="11.5" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,2,18,0" TextWrapping="Wrap"/>
+                                                        </StackPanel>
+                                                        <ToggleButton Grid.Column="1" Style="{StaticResource Toggle.Debra}" IsChecked="{Binding SpoofGameFocus}" VerticalAlignment="Center"/>
+                                                    </Grid>
+                                                </StackPanel>
                                             </StackPanel>
 
                                             <!-- TAB 3: LIBRARY & LIVE MIDI -->
@@ -1177,7 +1280,7 @@
                                                     <Button Grid.Column="1" Content="{Binding PlaybackHotkeyPreviousLabel}" Style="{StaticResource Button.Ghost}"
                                                             Command="{Binding BeginCapturePlaybackHotkeyCommand}" CommandParameter="{x:Static models:PlaybackHotkeyRole.Previous}"/>
                                                 </Grid>
-                                                <Grid Margin="0,0,0,8">
+                                                <Grid Margin="0,0,0,10">
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="*"/>
                                                         <ColumnDefinition Width="110"/>
@@ -1185,6 +1288,24 @@
                                                     <TextBlock Text="{Binding Ui.SettingsHotkeyNext}" FontSize="13" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center"/>
                                                     <Button Grid.Column="1" Content="{Binding PlaybackHotkeyNextLabel}" Style="{StaticResource Button.Ghost}"
                                                             Command="{Binding BeginCapturePlaybackHotkeyCommand}" CommandParameter="{x:Static models:PlaybackHotkeyRole.Next}"/>
+                                                </Grid>
+                                                <Grid Margin="0,0,0,10">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="110"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Ui.SettingsHotkeyOctaveDown}" FontSize="13" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center"/>
+                                                    <Button Grid.Column="1" Content="{Binding PlaybackHotkeyOctaveDownLabel}" Style="{StaticResource Button.Ghost}"
+                                                            Command="{Binding BeginCapturePlaybackHotkeyCommand}" CommandParameter="{x:Static models:PlaybackHotkeyRole.OctaveDown}"/>
+                                                </Grid>
+                                                <Grid Margin="0,0,0,8">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="110"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Ui.SettingsHotkeyOctaveUp}" FontSize="13" Foreground="{DynamicResource Brush.TextMuted}" VerticalAlignment="Center"/>
+                                                    <Button Grid.Column="1" Content="{Binding PlaybackHotkeyOctaveUpLabel}" Style="{StaticResource Button.Ghost}"
+                                                            Command="{Binding BeginCapturePlaybackHotkeyCommand}" CommandParameter="{x:Static models:PlaybackHotkeyRole.OctaveUp}"/>
                                                 </Grid>
                                                 <TextBlock Text="{Binding PlaybackHotkeyCaptureStatus}" Style="{StaticResource Text.Muted}" FontSize="11"/>
                                             </StackPanel>
@@ -2342,7 +2463,19 @@
                                                                    RenderOptions.BitmapScalingMode="HighQuality"/>
                                                         </Border>
                                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding SongTitle}" Style="{StaticResource Text.SongRowTitle}"/>
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="Auto"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock Grid.Column="0" Text="{Binding SongTitle}" Style="{StaticResource Text.SongRowTitle}"/>
+                                                                <Border Grid.Column="1" Background="{DynamicResource Brush.NewBadge}" CornerRadius="4"
+                                                                        Padding="5,1" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                                        Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}}">
+                                                                    <TextBlock Text="{Binding DataContext.Ui.CatalogueNewBadge, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue=NEW, Mode=OneWay}"
+                                                                               FontSize="9" FontWeight="Bold" Foreground="{DynamicResource Brush.NewBadgeText}"/>
+                                                                </Border>
+                                                            </Grid>
                                                             <TextBlock FontSize="11" Foreground="{DynamicResource Brush.TextMuted}" Margin="0,2,0,0">
                                                                 <Run Text="{Binding DataContext.Ui.HistoryPlayed, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}"/>
                                                                 <Run Text="{Binding PlayedAt, StringFormat={}{0:HH:mm}}"/>

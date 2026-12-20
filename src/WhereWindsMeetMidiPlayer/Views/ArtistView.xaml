@@ -213,11 +213,23 @@
                         </Border>
 
                         <StackPanel Grid.Column="2" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Title}"
-                                       FontSize="13.5" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource Brush.TextPrimary}"
-                                       TextTrimming="CharacterEllipsis"
-                                       ToolTip="{Binding FullTitle}"/>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="{Binding Title}"
+                                           FontSize="13.5" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Brush.TextPrimary}"
+                                           TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding FullTitle}"/>
+                                <Border Grid.Column="1" Background="{DynamicResource Brush.NewBadge}" CornerRadius="4"
+                                        Padding="5,1" Margin="8,0,0,0" VerticalAlignment="Center"
+                                        Visibility="{Binding IsNew, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="NEW" FontSize="9" FontWeight="Bold"
+                                               Foreground="{DynamicResource Brush.NewBadgeText}"/>
+                                </Border>
+                            </Grid>
                             <TextBlock Text="{Binding Subtitle}"
                                        FontSize="11"
                                        Foreground="{DynamicResource Brush.TextMuted}"

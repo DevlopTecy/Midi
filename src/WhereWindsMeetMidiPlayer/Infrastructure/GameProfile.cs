@@ -6,7 +6,7 @@ namespace WhereWindsMeetMidiPlayer.Infrastructure;
 public sealed class GameProfile
 {
     public required string Id { get; init; }
-    /// <summary>Short label shown in the title-bar selector (WWM / FFXIV).</summary>
+    /// <summary>Short label shown in the title-bar selector (WWM / FFXIV / NTE).</summary>
     public required string ShortName { get; init; }
     public required string DisplayName { get; init; }
     public required int MinNote { get; init; }
@@ -23,6 +23,17 @@ public sealed class GameProfile
     public bool Monophonic { get; init; }
     /// <summary>Hold each key for the note's duration (key-up at note-off) instead of a quick tap.</summary>
     public bool HoldNotes { get; init; }
+    /// <summary>
+    /// The game discards keyboard input while its window is not in front, so background play is
+    /// impossible (Unreal titles drop messages when the app is deactivated). Playback focuses the
+    /// game before the first key and pauses itself if focus is lost.
+    /// </summary>
+    public bool RequiresForeground { get; init; }
+    /// <summary>
+    /// The instrument has one fixed key per note (no Shift/Ctrl scheme), so the keyboard-layout
+    /// presets do not apply: every preset and the default keymap come from this builder.
+    /// </summary>
+    public Func<Dictionary<string, string>>? FixedKeyMapBuilder { get; init; }
 
     public int NoteCount => MaxNote - MinNote + 1;
 
@@ -63,7 +74,45 @@ public static class GameProfiles
         HoldNotes = true
     };
 
-    public static IReadOnlyList<GameProfile> All { get; } = [WhereWindsMeet, FinalFantasyXiv];
+    // NTE's piano uses the exact WWM scheme: three QWERTY rows = three octaves, Shift = sharp,
+    // Ctrl = flat (#1 b3 #4 #5 b7), so it rides the WWM keymaps and 48–83 window unchanged.
+    public static readonly GameProfile NevernessToEverness = new()
+    {
+        Id = "nte",
+        ShortName = "NTE",
+        DisplayName = "Neverness to Everness",
+        MinNote = 48, // C3
+        MaxNote = 83, // B5 (36 keys, same window as WWM)
+        DefaultProcessName = "HTGame.exe",
+        DefaultWindowTitleContains = "Neverness to Everness",
+        DefaultKeyMapFile = "nte-36-keys.json",
+        DefaultKeyMapDisplayName = "NTE 36 Keys",
+        KeyMapFilePrefix = "nte-",
+        SignatureThemeId = ThemeService.Nte,
+        RequiresForeground = true
+    };
+
+    // NTE's guitar ("Guitar Mode") is a different instrument from its piano: 36 chromatic keys
+    // E3–D#6, one key each, no modifiers. Rows low→high: A…Enter / Q…] / 1…=.
+    public static readonly GameProfile NevernessToEvernessGuitar = new()
+    {
+        Id = "nte-guitar",
+        ShortName = "NTE 🎸",
+        DisplayName = "Neverness to Everness (Guitar)",
+        MinNote = 52, // E3
+        MaxNote = 87, // D#6
+        DefaultProcessName = "HTGame.exe",
+        DefaultWindowTitleContains = "Neverness to Everness",
+        DefaultKeyMapFile = "ntegtr-36-keys.json",
+        DefaultKeyMapDisplayName = "NTE Guitar 36 Keys",
+        KeyMapFilePrefix = "ntegtr-", // must not start with "nte-" (the piano's prefix)
+        SignatureThemeId = ThemeService.Nte,
+        RequiresForeground = true,
+        FixedKeyMapBuilder = GameKeyLayout.BuildNteGuitarMap
+    };
+
+    public static IReadOnlyList<GameProfile> All { get; } =
+        [WhereWindsMeet, FinalFantasyXiv, NevernessToEverness, NevernessToEvernessGuitar];
 
     public static GameProfile Current { get; private set; } = WhereWindsMeet;
 

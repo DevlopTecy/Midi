@@ -176,9 +176,8 @@ public partial class MainViewModel
         var wasAuto = SelectedFfxivInstrument is null or { Id: 0 };
         if (FfxivInstrumentOptions.Count > 0)
         {
-            var autoOption = new FfxivInstrumentOption(0, recommended is not null
-                ? $"{L.T(UiText.FfxivInstrumentAuto)} — {recommended.Name}"
-                : fallback.Name);
+            // Always say "Auto": a bare instrument name looked like a manual pick.
+            var autoOption = new FfxivInstrumentOption(0, $"{L.T(UiText.FfxivInstrumentAuto)} — {fallback.Name}");
             _suppressFfxivInstrumentPersist = true;
             try
             {
@@ -317,7 +316,10 @@ public partial class MainViewModel
     /// </summary>
     private async Task<bool> EquipInstrumentAsync(uint instrumentId)
     {
-        if (_lastOpenedInstrumentId != 0 && _lastOpenedInstrumentId != instrumentId)
+        // Quit first unless we know this very instrument is the one open. That includes the
+        // first equip after connecting: the player may already be performing on an instrument
+        // Debra did not open, and the tagged one was then silently ignored by the game.
+        if (_lastOpenedInstrumentId != instrumentId)
         {
             if (!await _hypnotoad.OpenInstrumentAsync(0).ConfigureAwait(false))
                 return false;

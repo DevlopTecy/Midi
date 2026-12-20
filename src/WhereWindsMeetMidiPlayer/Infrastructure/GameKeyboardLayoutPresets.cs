@@ -15,11 +15,12 @@ public sealed class GameKeyboardLayoutPreset
     public required string[] High { get; init; }
 
     // FFXIV always uses the game's default Performance keybinds (VK-based, layout-independent);
-    // the QWERTY/QWERTZ/AZERTY natural rows only apply to WWM.
+    // the QWERTY/QWERTZ/AZERTY natural rows apply to WWM and NTE (same Shift/Ctrl scheme).
     public Dictionary<string, string> BuildMap() =>
-        GameProfiles.Current == GameProfiles.FinalFantasyXiv
+        GameProfiles.Current.FixedKeyMapBuilder?.Invoke() ??
+        (GameProfiles.Current == GameProfiles.FinalFantasyXiv
             ? GameKeyLayout.BuildFinalFantasyXivMap()
-            : GameKeyLayout.BuildMapFromNaturalRows(Low, Mid, High);
+            : GameKeyLayout.BuildMapFromNaturalRows(Low, Mid, High));
 }
 
 public static class GameKeyboardLayoutPresets

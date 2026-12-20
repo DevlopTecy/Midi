@@ -257,11 +257,13 @@ public partial class MainViewModel
         playlist.Songs = evaluatedSongs.Select(s => s.CloneForPlaylist()).ToList();
 
         IsSmartPlaylistModalOpen = false;
+        CancelPendingAutoSave();
+        _playlistLoadGeneration++;
         _suppressAutoSave = true;
         try
         {
             await _playlistService.SaveAsync(playlist, targetPath);
-            ApplyCurrentPlaylist(playlist, targetPath, playlist.Songs);
+            ApplyCurrentPlaylist(playlist, targetPath, playlist.Songs.ToList());
             IsRightQueueTab = false;
             RefreshSavedPlaylists();
         }
@@ -278,15 +280,19 @@ public partial class MainViewModel
     [RelayCommand(CanExecute = nameof(IsCurrentPlaylistSmart))]
     private async Task RefreshCurrentSmartPlaylistAsync()
     {
-        if (_currentPlaylist.SmartRule is not { } rule)
+        var targetPlaylist = _currentPlaylist;
+        if (targetPlaylist.SmartRule is not { } rule)
             return;
 
         if (rule.Kind is SmartPlaylistKind.FastTempo or SmartPlaylistKind.ChillTempo)
             await Task.Run(() => EnsureLibraryBpmPopulated(maxToParse: 250)).ConfigureAwait(true);
 
+        if (!ReferenceEquals(_currentPlaylist, targetPlaylist) || targetPlaylist.SmartRule is null)
+            return;
+
         var songs = EvaluateSmartPlaylistSongs(rule).Select(s => s.CloneForPlaylist()).ToList();
-        _currentPlaylist.Songs = songs;
-        ApplyCurrentPlaylist(_currentPlaylist, _currentPlaylistPath, songs);
+        targetPlaylist.Songs = songs;
+        ApplyCurrentPlaylist(targetPlaylist, _currentPlaylistPath, songs.ToList());
 
         if (!string.IsNullOrWhiteSpace(_currentPlaylistPath))
             await PersistCurrentPlaylistAsync();
@@ -295,7 +301,14 @@ public partial class MainViewModel
     public List<Song> EvaluateSmartPlaylistSongs(SmartPlaylistRule rule)
     {
         var max = Math.Clamp(rule.MaxTracks, 5, 200);
-        var pool = LibrarySongs.ToList();
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var pool = new List<Song>(LibrarySongs.Count);
+        foreach (var song in LibrarySongs)
+        {
+            var key = PlaylistService.NormalizePathKey(song.FilePath);
+            if (!string.IsNullOrEmpty(key) && seenPaths.Add(key))
+                pool.Add(song);
+        }
 
         switch (rule.Kind)
         {

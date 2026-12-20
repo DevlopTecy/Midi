@@ -112,9 +112,10 @@ public sealed class KeyMappingService
 
     // Range-aware: builds 36 keys for WWM, 37 (with top C6, FFXIV default keybinds) for FFXIV.
     public static Dictionary<string, string> CreateDefaultMapping() =>
-        GameProfiles.Current == GameProfiles.FinalFantasyXiv
+        GameProfiles.Current.FixedKeyMapBuilder?.Invoke() ??
+        (GameProfiles.Current == GameProfiles.FinalFantasyXiv
             ? GameKeyLayout.BuildFinalFantasyXivMap()
-            : GameKeyLayout.BuildWhereWindsMeetMap();
+            : GameKeyLayout.BuildWhereWindsMeetMap());
 
     /// <summary>
     /// Rewrites the canonical FFXIV keymap files with the game-default map. Earlier builds generated

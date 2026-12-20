@@ -25,16 +25,17 @@ public static class ThemeService
     public const string Sakura = "sakura";
     public const string Wuxia = "wuxia";
     public const string Ffxiv = "ffxiv";
+    public const string Nte = "nte";
 
     public static event EventHandler? ThemeChanged;
 
     public static string CurrentId { get; private set; } = Wuxia;
 
     /// <summary>Dark themes need stronger decor art and dimmer chrome than the light Sakura theme.</summary>
-    public static bool IsDark => CurrentId is Wuxia or Ffxiv;
+    public static bool IsDark => CurrentId is Wuxia or Ffxiv or Nte;
 
     /// <summary>Themes whose sidebar art is a slim carved banner instead of the wide Sakura scroll.</summary>
-    public static bool UsesSlimSidebarBanner => CurrentId is Wuxia or Ffxiv;
+    public static bool UsesSlimSidebarBanner => CurrentId is Wuxia or Ffxiv or Nte;
 
     public static void Initialize(string? themeId = null) =>
         Apply(Normalize(themeId ?? Wuxia), persist: false);
@@ -59,6 +60,7 @@ public static class ThemeService
         {
             Wuxia => new Uri("/Debramidi_;component/Themes/DebraPaletteWuxia.xaml", UriKind.Relative),
             Ffxiv => new Uri("/Debramidi_;component/Themes/DebraPaletteFfxiv.xaml", UriKind.Relative),
+            Nte => new Uri("/Debramidi_;component/Themes/DebraPaletteNte.xaml", UriKind.Relative),
             _ => new Uri("/Debramidi_;component/Themes/DebraPaletteSakura.xaml", UriKind.Relative)
         };
 
@@ -103,7 +105,7 @@ public static class ThemeService
     /// </summary>
     public static SidebarNavMetrics SidebarNav => CurrentId switch
     {
-        Wuxia => new SidebarNavMetrics(0.132, 0.765, 0.72, 0.85),
+        Wuxia or Nte => new SidebarNavMetrics(0.132, 0.765, 0.72, 0.85),
         // Wide layout slot shrunk by render scale: labels get room to stay on one line even on a
         // short window, while the painted menu still clears the gold frame.
         Ffxiv => new SidebarNavMetrics(0.202, 0.689, 0.80, 0.76),
@@ -113,7 +115,7 @@ public static class ThemeService
     /// <summary>Placement of the two decorative branches around the Now Playing portrait.</summary>
     public static NowPlayingBranchMetrics NowPlayingBranches => CurrentId switch
     {
-        Wuxia => new NowPlayingBranchMetrics(
+        Wuxia or Nte => new NowPlayingBranchMetrics(
             new BranchPlacement(468, 492.3, -24, 15),
             new BranchPlacement(539, 578, -70, -175),
             BehindPortrait: false),
@@ -133,7 +135,7 @@ public static class ThemeService
     /// Eorzea art is cropped flush to its corner, so any overhang would just get clipped.</summary>
     public static Thickness PlayerCornerBrMargin => CurrentId switch
     {
-        Wuxia => new Thickness(0, 0, -6, -11),
+        Wuxia or Nte => new Thickness(0, 0, -6, -11),
         Ffxiv => new Thickness(0),
         _ => new Thickness(0, 0, -6, -4)
     };
@@ -161,7 +163,7 @@ public static class ThemeService
 
     public static double PlayerCornerBlOpacity => CurrentId switch
     {
-        Wuxia => 0.52,
+        Wuxia or Nte => 0.52,
         Ffxiv => 0.85,
         _ => 0.42
     };
@@ -191,6 +193,8 @@ public static class ThemeService
             return Wuxia;
         if (string.Equals(themeId, Ffxiv, StringComparison.OrdinalIgnoreCase))
             return Ffxiv;
+        if (string.Equals(themeId, Nte, StringComparison.OrdinalIgnoreCase))
+            return Nte;
         return Sakura;
     }
 }

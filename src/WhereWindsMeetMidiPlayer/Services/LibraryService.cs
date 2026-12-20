@@ -5,6 +5,7 @@ namespace WhereWindsMeetMidiPlayer.Services;
 public sealed class LibraryService
 {
     private readonly PlaylistService _playlistService;
+    private readonly object _gate = new();
 
     public List<Song> Songs { get; } = [];
 
@@ -21,8 +22,11 @@ public sealed class LibraryService
         else
             _playlistService.RefreshSongTitleFromFile(song);
 
-        if (!Songs.Any(s => s.FilePath.Equals(song.FilePath, StringComparison.OrdinalIgnoreCase)))
-            Songs.Add(song);
+        lock (_gate)
+        {
+            if (!Songs.Any(s => PlaylistService.SameSongPath(s.FilePath, song.FilePath)))
+                Songs.Add(song);
+        }
         return song;
     }
 
@@ -30,17 +34,27 @@ public sealed class LibraryService
         SearchOption searchOption = SearchOption.AllDirectories)
     {
         var imported = _playlistService.ImportFolder(folderPath, smartTranspose, strictMode, searchOption);
-        foreach (var song in imported)
+        lock (_gate)
         {
-            if (!Songs.Any(s => s.FilePath.Equals(song.FilePath, StringComparison.OrdinalIgnoreCase)))
-                Songs.Add(song);
+            foreach (var song in imported)
+            {
+                if (!Songs.Any(s => PlaylistService.SameSongPath(s.FilePath, song.FilePath)))
+                    Songs.Add(song);
+            }
         }
 
         return imported;
     }
 
-    public bool RemoveSong(Song song) =>
-        Songs.RemoveAll(s => s.Id == song.Id) > 0;
+    public bool RemoveSong(Song song)
+    {
+        lock (_gate)
+            return Songs.RemoveAll(s => s.Id == song.Id) > 0;
+    }
 
-    public void Clear() => Songs.Clear();
+    public void Clear()
+    {
+        lock (_gate)
+            Songs.Clear();
+    }
 }

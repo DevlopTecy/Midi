@@ -47,6 +47,7 @@ public sealed class SequencerPlaybackService : IDisposable
         if (!_engine.IsAvailable || midiNote is < 0 or > 127)
             return;
 
+        _engine.SetActive(true);
         var ch = ResolveChannelForInstrument(instrument);
         ApplyInstrumentStateToChannel(ch, instrument, channelState);
         _engine.NoteOnChannel(ch, midiNote, 104, durationMs);
@@ -57,6 +58,7 @@ public sealed class SequencerPlaybackService : IDisposable
         if (!_engine.IsAvailable || midiNote is < 0 or > 127)
             return;
 
+        _engine.SetActive(true);
         var ch = ResolveChannelForInstrument(instrument);
         ApplyInstrumentStateToChannel(ch, instrument, channelState);
         _engine.NoteOnChannel(ch, midiNote, velocity, 0);
@@ -93,6 +95,7 @@ public sealed class SequencerPlaybackService : IDisposable
         if (!_engine.IsAvailable)
             return;
 
+        _engine.SetActive(true);
         _activeDoc = doc;
         _loop = loop;
         _metronome = metronome;

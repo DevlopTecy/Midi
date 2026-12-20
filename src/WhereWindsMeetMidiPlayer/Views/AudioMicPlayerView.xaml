@@ -522,6 +522,29 @@
                                            Text="{Binding MusicVolumePercent, StringFormat={}{0}%}"/>
                             </Grid>
 
+                            <!-- Overdrive Warning (prevents game AGC crunch / 90s-radio sound) -->
+                            <Border Background="{DynamicResource Brush.BgElevated}"
+                                    BorderBrush="{DynamicResource Brush.GoldDim}"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="10,7"
+                                    Margin="0,0,0,10"
+                                    Visibility="{Binding HasOverdriveWarning, Converter={StaticResource BoolToVis}}">
+                                <DockPanel LastChildFill="True">
+                                    <Button DockPanel.Dock="Right"
+                                            Content="Set Safe 85%"
+                                            Command="{Binding NormalizeMusicVolumeCommand}"
+                                            Style="{StaticResource Button.Ghost}"
+                                            Height="24" MinHeight="24" Padding="9,0" FontSize="11"
+                                            VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                    <TextBlock Text="{Binding OverdriveWarning}"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource Brush.Gold}"
+                                               TextWrapping="Wrap"
+                                               VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </Border>
+
                             <!-- Physical Mic Gain Row (subtle fade when bypassed in Replace Voice mode) -->
                             <Grid Margin="0,0,0,10">
                                 <Grid.Style>
@@ -573,11 +596,11 @@
                                                   CommandParameter="{x:Static models:AudioMicQualityProfile.GameVoiceOptimized}"
                                                   Style="{StaticResource AudioMicSegmentedPill}"
                                                   Height="28" MinHeight="28" Padding="11,0" FontSize="11.5"
-                                                  ToolTip="Phase-safe mono fold + 45 Hz cleanup (mono game voice chat)"/>
+                                                  ToolTip="60 Hz–12 kHz crisp curve + phase-safe mono + game-AGC headroom (best clarity inside game voice chat)"/>
                                 </StackPanel>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock Text="Output Mastering" FontSize="12.5" FontWeight="Medium" Foreground="{DynamicResource Brush.TextPrimary}"/>
-                                    <TextBlock Text="Hi-Fi Stereo or mono-safe Game Voice" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="Game Voice (clean) or Hi-Fi Stereo" FontSize="11" Foreground="{DynamicResource Brush.TextMuted}" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
                             </DockPanel>
 

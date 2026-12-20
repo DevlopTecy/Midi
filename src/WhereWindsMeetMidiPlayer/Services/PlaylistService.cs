@@ -27,7 +27,10 @@ public sealed class PlaylistService
 
     public void AddSong(Playlist playlist, Song song)
     {
-        if (playlist.Songs.Any(s => s.FilePath.Equals(song.FilePath, StringComparison.OrdinalIgnoreCase)))
+        if (string.IsNullOrWhiteSpace(song.FilePath))
+            return;
+
+        if (playlist.Songs.Any(s => SameSongPath(s.FilePath, song.FilePath)))
             return;
 
         EnsureAddedAt(song);
@@ -55,7 +58,10 @@ public sealed class PlaylistService
 
     public void InsertSong(Playlist playlist, Song song, int index)
     {
-        if (playlist.Songs.Any(s => s.FilePath.Equals(song.FilePath, StringComparison.OrdinalIgnoreCase)))
+        if (string.IsNullOrWhiteSpace(song.FilePath))
+            return;
+
+        if (playlist.Songs.Any(s => SameSongPath(s.FilePath, song.FilePath)))
             return;
 
         index = Math.Clamp(index, 0, playlist.Songs.Count);
@@ -81,16 +87,25 @@ public sealed class PlaylistService
         playlist.UpdatedAt = DateTime.UtcNow;
     }
 
+    public void Save(Playlist playlist, string path)
+    {
+        DeduplicateSongs(playlist);
+        playlist.UpdatedAt = DateTime.UtcNow;
+        JsonFileStore.Write(path, playlist);
+    }
+
     public async Task SaveAsync(Playlist playlist, string path, CancellationToken cancellationToken = default)
     {
+        DeduplicateSongs(playlist);
         playlist.UpdatedAt = DateTime.UtcNow;
-        await JsonFileStore.WriteAsync(path, playlist, cancellationToken);
+        await JsonFileStore.WriteAsync(path, playlist, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Playlist> LoadAsync(string path, CancellationToken cancellationToken = default)
     {
         var playlist = await JsonFileStore.ReadAsync<Playlist>(path, cancellationToken)
             ?? throw new InvalidOperationException("Playlist file is empty or invalid.");
+        DeduplicateSongs(playlist);
         ValidateMissingFiles(playlist);
         return playlist;
     }
@@ -99,8 +114,83 @@ public sealed class PlaylistService
     {
         var playlist = JsonFileStore.Read<Playlist>(path)
             ?? throw new InvalidOperationException("Playlist file is empty or invalid.");
+        DeduplicateSongs(playlist);
         ValidateMissingFiles(playlist);
         return playlist;
+    }
+
+    public static string NormalizePathKey(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return string.Empty;
+
+        var trimmed = path.Trim();
+        try
+        {
+            return Path.GetFullPath(trimmed).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
+        catch
+        {
+            return trimmed.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar)
+                .TrimEnd(Path.DirectorySeparatorChar);
+        }
+    }
+
+    public static bool SameSongPath(string? left, string? right)
+    {
+        var a = NormalizePathKey(left);
+        var b = NormalizePathKey(right);
+        return !string.IsNullOrEmpty(a) && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool DeduplicateSongs(Playlist playlist)
+    {
+        if (playlist.Songs is null)
+        {
+            playlist.Songs = [];
+            return false;
+        }
+
+        if (playlist.Songs.Count == 0)
+            return false;
+
+        var seenPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenIds = new HashSet<string>(StringComparer.Ordinal);
+        var deduped = new List<Song>(playlist.Songs.Count);
+        var changed = false;
+
+        foreach (var song in playlist.Songs)
+        {
+            if (song is null || string.IsNullOrWhiteSpace(song.FilePath))
+            {
+                changed = true;
+                continue;
+            }
+
+            var key = NormalizePathKey(song.FilePath);
+            if (string.IsNullOrEmpty(key) || !seenPaths.Add(key))
+            {
+                changed = true;
+                continue;
+            }
+
+            if (string.IsNullOrWhiteSpace(song.Id) || !seenIds.Add(song.Id))
+            {
+                song.Id = Guid.NewGuid().ToString();
+                seenIds.Add(song.Id);
+                changed = true;
+            }
+
+            deduped.Add(song);
+        }
+
+        if (changed)
+        {
+            playlist.Songs.Clear();
+            playlist.Songs.AddRange(deduped);
+        }
+
+        return changed;
     }
 
     public void ValidateMissingFiles(Playlist playlist)
@@ -128,6 +218,9 @@ public sealed class PlaylistService
                 : $"{baseTitle} (missing)";
             return;
         }
+
+        if (song.Title?.EndsWith(" (missing)", StringComparison.OrdinalIgnoreCase) == true)
+            song.Title = song.Title[..^" (missing)".Length].TrimEnd();
 
         if (MidiFileNameTitleHelper.IsInformative(song.Title))
             return;

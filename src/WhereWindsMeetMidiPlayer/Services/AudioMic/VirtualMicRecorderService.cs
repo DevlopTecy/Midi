@@ -103,10 +103,10 @@ public sealed class VirtualMicRecorderService : IDisposable
                     ReadFully = false
                 };
 
-                var stereoFloat = AudioFormatNormalizer.To48kStereo(buffer.ToSampleProvider());
-                writer = new WaveFileWriter(wavPath, new WaveFormat(SampleRate, 16, Channels));
-                var floatScratch = new float[SampleRate * Channels / 5]; // 200 ms chunk
-                var shortScratch = new short[floatScratch.Length];
+                var targetRate = AudioFormatNormalizer.CreateStereoFloatFormat(capture.WaveFormat.SampleRate).SampleRate;
+                var stereoFloat = AudioFormatNormalizer.ToTargetStereo(buffer.ToSampleProvider(), targetRate);
+                writer = new WaveFileWriter(wavPath, WaveFormat.CreateIeeeFloatWaveFormat(targetRate, Channels));
+                var floatScratch = new float[targetRate * Channels / 5]; // 200 ms chunk
 
                 capture.DataAvailable += (_, e) =>
                 {
@@ -125,13 +125,7 @@ public sealed class VirtualMicRecorderService : IDisposable
                             if (read <= 0)
                                 break;
 
-                            for (var i = 0; i < read; i++)
-                            {
-                                var s = Math.Clamp(floatScratch[i], -1f, 1f);
-                                shortScratch[i] = (short)Math.Round(s * 32767f);
-                            }
-
-                            _writer.WriteSamples(shortScratch, 0, read);
+                            _writer.WriteSamples(floatScratch, 0, read);
                         }
                     }
                 };

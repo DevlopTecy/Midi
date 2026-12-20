@@ -14,12 +14,7 @@ public static class AudioFormatNormalizer
 
     public static WaveFormat CreateStereoFloatFormat(int sampleRate)
     {
-        var clamped = sampleRate switch
-        {
-            44100 or 48000 or 88200 or 96000 => sampleRate,
-            >= 44100 and <= 96000 => sampleRate,
-            _ => 48000
-        };
+        var clamped = sampleRate is >= 44100 and <= 192000 ? sampleRate : 48000;
         return WaveFormat.CreateIeeeFloatWaveFormat(clamped, 2);
     }
 
@@ -95,12 +90,23 @@ public sealed class MultichannelToStereoSampleProvider : ISampleProvider
             {
                 // Fold center channel gently into both sides.
                 var center = _sourceBuffer[srcBase + 2] * 0.5f;
-                left = Math.Clamp(left + center, -1f, 1f);
-                right = Math.Clamp(right + center, -1f, 1f);
+                left += center;
+                right += center;
+            }
+            if (_sourceChannels >= 6)
+            {
+                // Preserve surround L/R (channels 4,5 in 5.1/7.1) instead of dropping spatial stems.
+                left += _sourceBuffer[srcBase + 4] * 0.35f;
+                right += _sourceBuffer[srcBase + 5] * 0.35f;
+            }
+            if (_sourceChannels >= 8)
+            {
+                left += _sourceBuffer[srcBase + 6] * 0.35f;
+                right += _sourceBuffer[srcBase + 7] * 0.35f;
             }
 
-            buffer[offset + (frame * 2)] = left;
-            buffer[offset + (frame * 2) + 1] = right;
+            buffer[offset + (frame * 2)] = Math.Clamp(left, -1f, 1f);
+            buffer[offset + (frame * 2) + 1] = Math.Clamp(right, -1f, 1f);
         }
 
         return framesRead * 2;
@@ -137,8 +143,8 @@ public sealed class JitterPrefillSampleProvider : ISampleProvider
         _rawBuffer = rawBuffer;
         _normalizedSource = normalizedSource;
         _prefillMs = Math.Clamp(prefillMs, 15.0, 150.0);
-        _reprimeMs = Math.Min(_prefillMs, 24.0);
-        _maxBufferMs = Math.Max(_prefillMs + 95.0, 155.0);
+        _reprimeMs = Math.Clamp(_prefillMs * 0.72, 20.0, 48.0);
+        _maxBufferMs = Math.Max(_prefillMs + 135.0, 195.0);
         WaveFormat = normalizedSource.WaveFormat;
     }
 
@@ -153,10 +159,14 @@ public sealed class JitterPrefillSampleProvider : ISampleProvider
             return count;
         }
 
+        var channels = Math.Max(1, WaveFormat.Channels);
+        var requestedMs = (count / (double)channels) * 1000.0 / Math.Max(8000, WaveFormat.SampleRate);
+        var availableMs = _rawBuffer.BufferedDuration.TotalMilliseconds;
+
         if (!_primed)
         {
-            var threshold = _hasPrimedOnce ? _reprimeMs : _prefillMs;
-            if (_rawBuffer.BufferedDuration.TotalMilliseconds < threshold)
+            var threshold = Math.Max(_hasPrimedOnce ? _reprimeMs : _prefillMs, requestedMs + 4.0);
+            if (availableMs < threshold)
             {
                 WriteFadeOutToSilence(buffer, offset, count);
                 return count;
@@ -166,19 +176,40 @@ public sealed class JitterPrefillSampleProvider : ISampleProvider
             _fadeInNextRead = true;
             _fadeInFrameProgress = 0;
         }
+        else if (!_rawBuffer.ReadFully && availableMs < Math.Max(2.0, requestedMs * 0.65))
+        {
+            // Wait cleanly rather than triggering a hard mid-buffer underrun hole.
+            _primed = false;
+            WriteFadeOutToSilence(buffer, offset, count);
+            return count;
+        }
 
         TrimExcessClockDrift();
 
         var read = _normalizedSource.Read(buffer, offset, count);
         if (read < count)
         {
+            if (read >= channels)
+            {
+                var availableFrames = read / channels;
+                var rampFrames = Math.Min(FadeFrames, availableFrames);
+                var rampStartFrame = availableFrames - rampFrames;
+                for (var f = 0; f < rampFrames; f++)
+                {
+                    var gain = 1f - ((f + 1) / (float)rampFrames);
+                    var idx = offset + ((rampStartFrame + f) * channels);
+                    for (var ch = 0; ch < channels; ch++)
+                        buffer[idx + ch] *= gain;
+                }
+            }
             Array.Clear(buffer, offset + read, count - read);
+            _lastLeft = 0f;
+            _lastRight = 0f;
             _primed = false;
         }
 
         if (_fadeInNextRead && read >= 2)
         {
-            var channels = Math.Max(1, WaveFormat.Channels);
             var frames = read / channels;
             for (var frame = 0; frame < frames && _fadeInFrameProgress < FadeFrames; frame++, _fadeInFrameProgress++)
             {
@@ -192,7 +223,7 @@ public sealed class JitterPrefillSampleProvider : ISampleProvider
                 _fadeInNextRead = false;
         }
 
-        if (read >= 2)
+        if (read >= count && read >= 2)
         {
             _lastLeft = buffer[offset + read - 2];
             _lastRight = buffer[offset + read - 1];
@@ -244,6 +275,8 @@ public sealed class JitterPrefillSampleProvider : ISampleProvider
             _trimScratch = new byte[excessBytes];
 
         _rawBuffer.Read(_trimScratch, 0, excessBytes);
+        _fadeInNextRead = true;
+        _fadeInFrameProgress = 0;
     }
 }
 
@@ -466,19 +499,21 @@ public sealed class OutputMonitorTeeSampleProvider : ISampleProvider
 }
 
 /// <summary>
-/// Optional mastering stage tuned for game voice codecs: removes sub-45 Hz DC/rumble that
-/// triggers in-game AGC pumping and applies phase-safe mono folding when GameVoiceOptimized is active.
+/// Optional mastering stage tuned for game voice codecs: removes sub-60 Hz rumble that
+/// triggers in-game AGC pumping, trims ultrasonic >12 kHz energy (preventing 16/24 kHz game resampler
+/// aliasing while keeping crisp fullband sparkle), applies phase-safe mono folding, and targets
+/// game-mic headroom so the voice engine does not crush dynamics into 90s-radio distortion.
 /// In HiFiStereo mode this passes audio through bit-cleanly.
 /// </summary>
 public sealed class GameVoiceMasterSampleProvider : ISampleProvider
 {
     private readonly ISampleProvider _source;
-    private readonly float _hpAlpha;
+    private readonly bool _useLowPass;
+    private readonly float _hpB0, _hpB1, _hpB2, _hpA1, _hpA2;
+    private readonly float _lpB0, _lpB1, _lpB2, _lpA1, _lpA2;
     private volatile bool _bypass;
-    private float _prevInL;
-    private float _prevOutL;
-    private float _prevInR;
-    private float _prevOutR;
+    private float _hpZ1, _hpZ2;
+    private float _lpZ1, _lpZ2;
 
     public GameVoiceMasterSampleProvider(ISampleProvider source, bool bypass = true)
     {
@@ -486,10 +521,15 @@ public sealed class GameVoiceMasterSampleProvider : ISampleProvider
         WaveFormat = source.WaveFormat;
         _bypass = bypass;
 
-        // 1st-order RC high-pass at ~45 Hz for clean game voice codec stability.
-        var dt = 1.0f / Math.Max(8000, WaveFormat.SampleRate);
-        var rc = 1.0f / (2.0f * MathF.PI * 45.0f);
-        _hpAlpha = rc / (rc + dt);
+        var sr = Math.Max(8000, WaveFormat.SampleRate);
+        // 2nd-order Butterworth high-pass at 60 Hz: removes sub-bass AGC trigger without thinning warmth.
+        ComputeBiquadHighPass(sr, 60.0, 0.70710678, out _hpB0, out _hpB1, out _hpB2, out _hpA1, out _hpA2);
+
+        // 2nd-order Butterworth low-pass at 12 kHz when sr >= 32 kHz: preserves clarity & air
+        // while avoiding ultrasonic aliasing when games downsample to 24 kHz / 16 kHz.
+        _useLowPass = sr >= 32000;
+        if (_useLowPass)
+            ComputeBiquadLowPass(sr, 12000.0, 0.70710678, out _lpB0, out _lpB1, out _lpB2, out _lpA1, out _lpA2);
     }
 
     public WaveFormat WaveFormat { get; }
@@ -511,36 +551,78 @@ public sealed class GameVoiceMasterSampleProvider : ISampleProvider
         {
             for (var i = 0; i + 1 < read; i += channels)
             {
-                var inL = buffer[offset + i];
-                var inR = buffer[offset + i + 1];
-
-                var hpL = _hpAlpha * (_prevOutL + inL - _prevInL);
-                _prevInL = inL;
-                _prevOutL = hpL;
-
-                var hpR = _hpAlpha * (_prevOutR + inR - _prevInR);
-                _prevInR = inR;
-                _prevOutR = hpR;
-
-                // Dual-mono phase-safe fold (prevents L-R side cancellation & single-channel drops).
-                var mono = AudioFormatNormalizer.SoftLimitSample((hpL + hpR) * 0.54f);
-                buffer[offset + i] = mono;
-                buffer[offset + i + 1] = mono;
+                var monoIn = (buffer[offset + i] + buffer[offset + i + 1]) * 0.5f;
+                var processed = ProcessMonoSample(monoIn);
+                buffer[offset + i] = processed;
+                buffer[offset + i + 1] = processed;
             }
         }
         else
         {
             for (var i = 0; i < read; i++)
-            {
-                var inL = buffer[offset + i];
-                var hpL = _hpAlpha * (_prevOutL + inL - _prevInL);
-                _prevInL = inL;
-                _prevOutL = hpL;
-                buffer[offset + i] = AudioFormatNormalizer.SoftLimitSample(hpL);
-            }
+                buffer[offset + i] = ProcessMonoSample(buffer[offset + i]);
         }
 
         return read;
+    }
+
+    private float ProcessMonoSample(float x)
+    {
+        // Transposed Direct Form II biquad HPF (60 Hz)
+        var y = (_hpB0 * x) + _hpZ1;
+        _hpZ1 = (_hpB1 * x) - (_hpA1 * y) + _hpZ2;
+        _hpZ2 = (_hpB2 * x) - (_hpA2 * y);
+
+        if (_useLowPass)
+        {
+            var lp = (_lpB0 * y) + _lpZ1;
+            _lpZ1 = (_lpB1 * y) - (_lpA1 * lp) + _lpZ2;
+            _lpZ2 = (_lpB2 * y) - (_lpA2 * lp);
+            y = lp;
+        }
+
+        // Game-mic headroom soft-knee limiter (~0.68 ceiling = -3.3 dBFS) so music stays loud
+        // and clean without tripping game mic AGC/clipping into 90s-radio crunch.
+        y *= 0.68f;
+        const float threshold = 0.52f;
+        const float ceiling = 0.70f;
+        const float headroom = ceiling - threshold;
+        var abs = Math.Abs(y);
+        if (abs <= threshold)
+            return y;
+
+        var shaped = threshold + (headroom * MathF.Tanh((abs - threshold) / headroom));
+        return MathF.CopySign(Math.Min(shaped, ceiling), y);
+    }
+
+    private static void ComputeBiquadHighPass(
+        int sampleRate, double cutoffHz, double q,
+        out float b0, out float b1, out float b2, out float a1, out float a2)
+    {
+        var w0 = 2.0 * Math.PI * cutoffHz / sampleRate;
+        var cosW0 = Math.Cos(w0);
+        var alpha = Math.Sin(w0) / (2.0 * q);
+        var a0 = 1.0 + alpha;
+        b0 = (float)(((1.0 + cosW0) * 0.5) / a0);
+        b1 = (float)(-(1.0 + cosW0) / a0);
+        b2 = b0;
+        a1 = (float)((-2.0 * cosW0) / a0);
+        a2 = (float)((1.0 - alpha) / a0);
+    }
+
+    private static void ComputeBiquadLowPass(
+        int sampleRate, double cutoffHz, double q,
+        out float b0, out float b1, out float b2, out float a1, out float a2)
+    {
+        var w0 = 2.0 * Math.PI * cutoffHz / sampleRate;
+        var cosW0 = Math.Cos(w0);
+        var alpha = Math.Sin(w0) / (2.0 * q);
+        var a0 = 1.0 + alpha;
+        b0 = (float)(((1.0 - cosW0) * 0.5) / a0);
+        b1 = (float)((1.0 - cosW0) / a0);
+        b2 = b0;
+        a1 = (float)((-2.0 * cosW0) / a0);
+        a2 = (float)((1.0 - alpha) / a0);
     }
 }
 

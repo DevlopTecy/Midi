@@ -1,0 +1,184 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+
+    <sys:String x:Key="Theme.BackgroundImage">Toya/toya-cover-nte.png</sys:String>
+    <sys:String x:Key="Theme.SidebarBannerImage">Toya/toya-cover-nte.png</sys:String>
+    <sys:String x:Key="Theme.NowPlayingHero">Toya/toya-cover-nte.png</sys:String>
+    <sys:String x:Key="Theme.NowPlayingBranchLeft">Toya/toya-cover-nte.png</sys:String>
+    <sys:String x:Key="Theme.NowPlayingBranchRight">Toya/toya-cover-nte.png</sys:String>
+    <sys:String x:Key="Theme.PlayerCornerBr">Toya/toya-cover-nte.png</sys:String>
+    <sys:String x:Key="Theme.PlayerCornerBl">Toya/toya-cover-nte.png</sys:String>
+    <sys:String x:Key="Theme.PlayerThumbImage">Toya/toya-cover-nte.png</sys:String>
+    <sys:String x:Key="Theme.HeaderDecorImage"></sys:String>
+    <sys:String x:Key="Theme.HeaderLogo">Toya/toya-cover-nte.png</sys:String>
+    <sys:String x:Key="Theme.PracticeRollDecor">Toya/toya-cover-nte.png</sys:String>
+    <sys:String x:Key="Theme.PanelDecorWash">Toya/toya-cover-nte.png</sys:String>
+
+    <!-- Neverness to Everness (Hethereau City) Midnight Asphalt, Electric Cyan & Neon Violet Palette -->
+    <Color x:Key="BgDeep">#0B0D17</Color>
+    <Color x:Key="BgPanel">#111423</Color>
+    <Color x:Key="BgElevated">#181C30</Color>
+    <Color x:Key="BgHover">#212742</Color>
+    <Color x:Key="Gold">#22D3EE</Color>
+    <Color x:Key="GoldDim">#0891B2</Color>
+    <Color x:Key="GoldBright">#67E8F9</Color>
+    <Color x:Key="NewBadge">#9333EA</Color>
+    <Color x:Key="NewBadgeText">#FFFFFF</Color>
+    <Color x:Key="TextPrimary">#F2F5FF</Color>
+    <Color x:Key="TextMuted">#9BA5C9</Color>
+    <Color x:Key="BorderSubtle">#2A3152</Color>
+    <Color x:Key="AccentRed">#FB7185</Color>
+    <Color x:Key="AccentPink">#C084FC</Color>
+    <Color x:Key="AccentGlow">#22D3EE</Color>
+    <Color x:Key="SidebarDeep">#080A12</Color>
+    <Color x:Key="BackgroundScrim">#00000000</Color>
+    <Color x:Key="CardBackground">#111423</Color>
+    <Color x:Key="SettingsShellBackground">#0B0D17</Color>
+    <Color x:Key="HeaderChipBackground">#181C30</Color>
+    <Color x:Key="HeaderMetaText">#F2F5FF</Color>
+    <Color x:Key="HeaderMetaMuted">#9BA5C9</Color>
+    <Color x:Key="ChromeButtonForeground">#B2BBD9</Color>
+    <Color x:Key="ChromeButtonHoverBackground">#212742</Color>
+    <Color x:Key="GoldGradientTop">#67E8F9</Color>
+    <Color x:Key="GoldGradientBottom">#0891B2</Color>
+    <Color x:Key="PlayGradientTop">#A5F3FC</Color>
+    <Color x:Key="PlayGradientMid">#22D3EE</Color>
+    <Color x:Key="PlayGradientBottom">#0891B2</Color>
+    <Color x:Key="PlayGlow">#22D3EE</Color>
+    <Color x:Key="ListHoverBackground">#17FFFFFF</Color>
+    <Color x:Key="ListSelectedBackground">#202642</Color>
+    <Color x:Key="ListNowPlayingBackground">#2622D3EE</Color>
+    <Color x:Key="ToggleTrackOff">#272E4A</Color>
+    <Color x:Key="ToggleTrackOn">#22D3EE</Color>
+    <Color x:Key="ToggleCheckedBackground">#2422D3EE</Color>
+    <Color x:Key="ProgressTrackBackground">#272E4A</Color>
+    <Color x:Key="NavIcon">#9AA4CA</Color>
+    <Color x:Key="NavText">#B7C0E0</Color>
+    <Color x:Key="NavHighlightFill">#1E2540</Color>
+    <Color x:Key="NavDivider">#1B2036</Color>
+    <Color x:Key="PanelShadow">#80000000</Color>
+    <Color x:Key="PlayerBarTop">#0B0D17</Color>
+    <Color x:Key="PlayerBarMid">#0B0D17</Color>
+    <Color x:Key="PlayerBarBottom">#080A12</Color>
+    <Color x:Key="NowPlayingCardTop">#14182A</Color>
+    <Color x:Key="NowPlayingCardMid">#111423</Color>
+    <Color x:Key="NowPlayingCardBottom">#0D101D</Color>
+    <Color x:Key="RingGradientStart">#67E8F9</Color>
+    <Color x:Key="RingGradientMid">#22D3EE</Color>
+    <Color x:Key="RingGradientEnd">#C084FC</Color>
+    <Color x:Key="SpectrumActiveTop">#67E8F9</Color>
+    <Color x:Key="SpectrumActiveBottom">#A855F7</Color>
+    <Color x:Key="SpectrumIdle">#2A3152</Color>
+    <Color x:Key="ComboBoxForeground">#F2F5FF</Color>
+    <Color x:Key="ComboBoxPopupBackground">#141829</Color>
+    <Color x:Key="ComboBoxPopupBorder">#313961</Color>
+    <Color x:Key="ComboBoxPopupHover">#2422D3EE</Color>
+    <Color x:Key="DropTargetActiveBorder">#22D3EE</Color>
+    <Color x:Key="DropTargetActiveBackground">#2022D3EE</Color>
+    <Color x:Key="ScrollBarThumb">#323A5E</Color>
+    <Color x:Key="ScrollBarThumbHover">#4C578A</Color>
+    <Color x:Key="TourScrim">#CC05070E</Color>
+    <Color x:Key="TourCalloutBackground">#FA141829</Color>
+    <Color x:Key="TourCalloutBorder">#0891B2</Color>
+    <Color x:Key="TourShadow">#99000000</Color>
+
+    <SolidColorBrush x:Key="Brush.BgDeep" Color="{StaticResource BgDeep}"/>
+    <SolidColorBrush x:Key="Brush.BgPanel" Color="{StaticResource BgPanel}"/>
+    <SolidColorBrush x:Key="Brush.BgElevated" Color="{StaticResource BgElevated}"/>
+    <SolidColorBrush x:Key="Brush.BgHover" Color="{StaticResource BgHover}"/>
+    <SolidColorBrush x:Key="Brush.Gold" Color="{StaticResource Gold}"/>
+    <SolidColorBrush x:Key="Brush.GoldDim" Color="{StaticResource GoldDim}"/>
+    <SolidColorBrush x:Key="Brush.GoldBright" Color="{StaticResource GoldBright}"/>
+    <SolidColorBrush x:Key="Brush.NewBadge" Color="{StaticResource NewBadge}"/>
+    <SolidColorBrush x:Key="Brush.NewBadgeText" Color="{StaticResource NewBadgeText}"/>
+    <SolidColorBrush x:Key="Brush.TextPrimary" Color="{StaticResource TextPrimary}"/>
+    <SolidColorBrush x:Key="Brush.TextMuted" Color="{StaticResource TextMuted}"/>
+    <SolidColorBrush x:Key="Brush.Border" Color="{StaticResource BorderSubtle}"/>
+    <SolidColorBrush x:Key="Brush.AccentPink" Color="{StaticResource AccentPink}"/>
+    <SolidColorBrush x:Key="Brush.WindowBackground" Color="{StaticResource BgDeep}"/>
+    <SolidColorBrush x:Key="Brush.BackgroundScrim" Color="{StaticResource BackgroundScrim}"/>
+    <SolidColorBrush x:Key="Brush.CardBackground" Color="{StaticResource CardBackground}"/>
+    <SolidColorBrush x:Key="Brush.SettingsShellBackground" Color="{StaticResource SettingsShellBackground}"/>
+    <SolidColorBrush x:Key="Brush.HeaderChipBackground" Color="{StaticResource HeaderChipBackground}"/>
+    <SolidColorBrush x:Key="Brush.HeaderMetaText" Color="{StaticResource HeaderMetaText}"/>
+    <SolidColorBrush x:Key="Brush.HeaderMetaMuted" Color="{StaticResource HeaderMetaMuted}"/>
+    <SolidColorBrush x:Key="Brush.InputBackground" Color="#15192B"/>
+    <SolidColorBrush x:Key="Brush.NavIcon" Color="{StaticResource NavIcon}"/>
+    <SolidColorBrush x:Key="Brush.NavText" Color="{StaticResource NavText}"/>
+    <SolidColorBrush x:Key="Brush.NavHighlightFill" Color="{StaticResource NavHighlightFill}"/>
+    <SolidColorBrush x:Key="Brush.NavDivider" Color="{StaticResource NavDivider}"/>
+    <SolidColorBrush x:Key="Brush.ListHover" Color="{StaticResource ListHoverBackground}"/>
+    <SolidColorBrush x:Key="Brush.ListSelected" Color="{StaticResource ListSelectedBackground}"/>
+    <SolidColorBrush x:Key="Brush.ListNowPlaying" Color="{StaticResource ListNowPlayingBackground}"/>
+    <SolidColorBrush x:Key="Brush.ProgressTrack" Color="{StaticResource ProgressTrackBackground}"/>
+    <SolidColorBrush x:Key="Brush.OnGold" Color="#070A12"/>
+    <SolidColorBrush x:Key="Brush.SidebarNavText" Color="#F2F5FF"/>
+    <SolidColorBrush x:Key="Brush.ChromeButtonForeground" Color="{StaticResource ChromeButtonForeground}"/>
+    <SolidColorBrush x:Key="Brush.ChromeButtonHoverBackground" Color="{StaticResource ChromeButtonHoverBackground}"/>
+    <SolidColorBrush x:Key="Brush.ToggleTrackOff" Color="{StaticResource ToggleTrackOff}"/>
+    <SolidColorBrush x:Key="Brush.ToggleTrackOn" Color="{StaticResource ToggleTrackOn}"/>
+    <SolidColorBrush x:Key="Brush.ToggleCheckedBackground" Color="{StaticResource ToggleCheckedBackground}"/>
+    <SolidColorBrush x:Key="Brush.ComboBoxForeground" Color="{StaticResource ComboBoxForeground}"/>
+    <SolidColorBrush x:Key="Brush.ComboBoxPopupBackground" Color="{StaticResource ComboBoxPopupBackground}"/>
+    <SolidColorBrush x:Key="Brush.ComboBoxPopupBorder" Color="{StaticResource ComboBoxPopupBorder}"/>
+    <SolidColorBrush x:Key="Brush.ComboBoxPopupForeground" Color="{StaticResource TextPrimary}"/>
+    <SolidColorBrush x:Key="Brush.ComboBoxPopupHover" Color="{StaticResource ComboBoxPopupHover}"/>
+    <SolidColorBrush x:Key="Brush.DropTargetActiveBorder" Color="{StaticResource DropTargetActiveBorder}"/>
+    <SolidColorBrush x:Key="Brush.DropTargetActiveBackground" Color="{StaticResource DropTargetActiveBackground}"/>
+    <SolidColorBrush x:Key="Brush.ScrollBarThumb" Color="{StaticResource ScrollBarThumb}"/>
+    <SolidColorBrush x:Key="Brush.ScrollBarThumbHover" Color="{StaticResource ScrollBarThumbHover}"/>
+    <SolidColorBrush x:Key="Brush.TourScrim" Color="{StaticResource TourScrim}"/>
+    <SolidColorBrush x:Key="Brush.TourCalloutBackground" Color="{StaticResource TourCalloutBackground}"/>
+    <SolidColorBrush x:Key="Brush.TourCalloutBorder" Color="{StaticResource TourCalloutBorder}"/>
+    <SolidColorBrush x:Key="Brush.TourTitle" Color="{StaticResource GoldBright}"/>
+    <SolidColorBrush x:Key="Brush.TourBody" Color="{StaticResource TextPrimary}"/>
+    <SolidColorBrush x:Key="Brush.TourStep" Color="{StaticResource TextMuted}"/>
+
+    <SolidColorBrush x:Key="Brush.Sidebar" Color="#080A12"/>
+    <SolidColorBrush x:Key="Brush.PlayerBar" Color="#0B0D17"/>
+    <SolidColorBrush x:Key="Brush.PlayerChrome" Color="#0B0D17"/>
+    <SolidColorBrush x:Key="Brush.NowPlayingCard" Color="#111423"/>
+    <LinearGradientBrush x:Key="Brush.HeroStageBackground" StartPoint="0,0" EndPoint="0.9,1">
+        <GradientStop Color="#142638" Offset="0"/>
+        <GradientStop Color="#1B1633" Offset="0.5"/>
+        <GradientStop Color="#0E111E" Offset="1"/>
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="Brush.Ring" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="{StaticResource RingGradientStart}" Offset="0"/>
+        <GradientStop Color="{StaticResource RingGradientMid}" Offset="0.5"/>
+        <GradientStop Color="{StaticResource RingGradientEnd}" Offset="1"/>
+    </LinearGradientBrush>
+
+    <Color x:Key="KeybindOverlayShadowColor">#02030A</Color>
+    <SolidColorBrush x:Key="Brush.KeybindOverlayBackground" Color="#FA0C0F1A"/>
+    <SolidColorBrush x:Key="Brush.KeybindOverlayHeader" Color="#141829"/>
+    <SolidColorBrush x:Key="Brush.KeybindOverlayFooter" Color="#080A12"/>
+    <SolidColorBrush x:Key="Brush.KeybindOverlayBorder" Color="#313961"/>
+    <SolidColorBrush x:Key="Brush.KeybindCellBackground" Color="#181C30"/>
+    <SolidColorBrush x:Key="Brush.KeybindCellBorder" Color="#2A3152"/>
+    <SolidColorBrush x:Key="Brush.KeybindNoteCircle" Color="#212742"/>
+    <SolidColorBrush x:Key="Brush.KeybindKeySlot" Color="#0B0D17"/>
+
+    <!-- Adaptive Dark-Theme Hero, Sticker & Heart Brushes -->
+    <SolidColorBrush x:Key="Brush.HeartRed" Color="#FB7185"/>
+    <LinearGradientBrush x:Key="Brush.HeroRecScrim" StartPoint="0,0.5" EndPoint="1,0.5">
+        <GradientStop Color="#CC0A0D17" Offset="0"/>
+        <GradientStop Color="#74101324" Offset="0.48"/>
+        <GradientStop Color="#CF0A0D17" Offset="1"/>
+    </LinearGradientBrush>
+    <SolidColorBrush x:Key="Brush.HeroDotIdle" Color="#3DFFFFFF"/>
+    <SolidColorBrush x:Key="Brush.HeroDotHover" Color="#88FFFFFF"/>
+    <SolidColorBrush x:Key="Brush.HeroStickerLine" Color="#18FFFFFF"/>
+    <SolidColorBrush x:Key="Brush.HeroStickerAccent" Color="#8822D3EE"/>
+    <SolidColorBrush x:Key="Brush.HeroStickerAccentSoft" Color="#2AC084FC"/>
+    <SolidColorBrush x:Key="Brush.HeroStickerInk" Color="#44FFFFFF"/>
+    <SolidColorBrush x:Key="Brush.HeroStickerBadgeFill" Color="#0D22D3EE"/>
+    <SolidColorBrush x:Key="Brush.HeroStickerBadgeBorder" Color="#2E22D3EE"/>
+    <SolidColorBrush x:Key="Brush.HeroStickerBadgeText" Color="#84E0F7FA"/>
+    <SolidColorBrush x:Key="Brush.HeroVinylStroke" Color="#2622D3EE"/>
+    <SolidColorBrush x:Key="Brush.FavoriteHeartOverlayBg" Color="#880B0D17"/>
+    <SolidColorBrush x:Key="Brush.OverviewWashTop" Color="#1422D3EE"/>
+
+</ResourceDictionary>
